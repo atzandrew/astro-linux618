@@ -147,6 +147,30 @@ no knob outside KWin; user: no custom KWin, nothing upstream. Why the Mesa
 patch did not change KWin's frames is open (not pursued). Tracing test
 kernels: KLOCAL=-tr2 KFRAG=kernel/config/trace.config (own module tree);
 tools in `tools/frame-pacing/` (README).
+
+**Video decode (2026-11-26, `docs/video-stock.md`, `docs/video-chromebook.md`)**:
+hardware VP8/H.264/VP9 decode WORKS (bit-exact vs software, 1080p60 at
+~300 fps). Device state: `boot_a` = `boot-i1.img` (DTB-only on #30: SCP +
+pool at 0x50000000, VDEC/VDEC2 domains, decoder behind the M4U with larb4/5,
+display still physical); `tee_a` = **patched vendor BL31** (DEVAPC MM table
+d3 opened on idx 84, 85, 87, 89 + VENC 94 = Chromebook set + MM_S_S-205;
+`tools/tee-devapc/patch-tee-devapc.py` over the stock dump
+`backup/boot-chain/tee_a.bin` 8989b490…; device image d01b6ad7…; SBC off, so
+the boot chain accepts it). Firmware = linux-firmware mediatek/mt8192/scp.img.
+Modules autoload (no blacklist). Why the patch: vendor DEVAPC forbids the
+SCP's domain from VDECSYS; the decoder wedges (no SCP write lands, or a
+closed sub-slave stalls the CORE) — receipts in the two docs. Display:
+GStreamer `glupload ! glcolorconvert ! glimagesink` plays (60 fps, ~13 %
+CPU); `waylandsink` zero-copy (DMA-BUF NV12 + DRM_FORMAT_MOD_MTK_16L_32S_TILE)
+shows dark green in KWin 6.3.6 although headless GL import is correct (open).
+Idle: VDEC/MFG domains stay on (power-controller sync_state blocked by
+postmask/dither; try `fw_devlink.sync_state=timeout` as its own test).
+**Next session (user, 2026-11-26): build the VA-API driver** (masterxq
+libva-v4l2_request MM21 fork) for Firefox, then the RDD-sandbox patch
+(Mozilla 2080696; masterxq/pocket-debs #22 backport for 153 ESR), YouTube in
+Firefox, WebRender on panfrost; the KWin green (Mesa MTK-tile detile vs
+per-buffer EGLImage reuse) if Firefox hits it too. Test tools on the device:
+/var/tmp/vt (alltests.sh, cmp.sh, sample3.py, glimport.sh, BBB clips).
 Next candidates:
 00. ~~Burn-in bug~~ fixed in chg1 (astro-console ignores init's alive
    lines; user saw the 60 s blank, 2026-11-25).

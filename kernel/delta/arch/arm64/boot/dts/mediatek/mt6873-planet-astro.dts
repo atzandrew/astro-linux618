@@ -143,6 +143,22 @@
 			no-map;
 		};
 
+		/*
+		 * Video V1 (docs/video-stock.md): SCP firmware DRAM. The
+		 * linux-firmware mediatek/mt8192/scp.img links its DRAM segment
+		 * (.image.RW.dram) at physical 0x50000000, so the pool must sit
+		 * there, as on the Asurada Chromebooks (same size). LK's final map
+		 * has nothing between 0x4d100000 and 0x5feff000 (its scratch
+		 * 0x4e000000-0x56000000 is boot-time only; kernel/ramdisk/DTB load
+		 * areas end at 0x4bcfffff); the Cosmo carries the same no-map
+		 * reservation at 0x50000000.
+		 */
+		scp_mem: scp@50000000 {
+			compatible = "shared-dma-pool";
+			reg = <0 0x50000000 0 0x2900000>;
+			no-map;
+		};
+
 		/* Wi-Fi DMA pool, as stock (gen4m reads "size") */
 		wifi_mem: wifi-reserve-memory {
 			compatible = "shared-dma-pool";
@@ -809,12 +825,22 @@
 	status = "okay";
 };
 
+/*
+ * Video I1: M4U + SMI common for the decoder only. The display keeps no
+ * `iommus` (larb0/1 stay disabled, their ports stay at LK's MMU_EN = 0,
+ * i.e. bypass). mtk_iommu skips disabled larbs in `mediatek,larbs`, so
+ * only larb4/5 bind. Nothing is written at probe: the M4U global setup
+ * (mtk_iommu_hw_init) and page table happen at the decoder's first
+ * attach, SMI_BUS_SEL (0x1414, stock Android's value) at SMI common's
+ * first resume. Clocks (CLK_MM_SMI_*) are also held by the DISP domain.
+ * Modules, blacklisted at boot, loaded by hand before the decoder.
+ */
 &smi_common {
-	status = "disabled";
+	status = "okay";
 };
 
 &iommu0 {
-	status = "disabled";
+	status = "okay";
 };
 
 &ovl0 {
@@ -864,8 +890,33 @@
 	status = "okay";
 };
 
+/*
+ * Video V1 (docs/video-stock.md): SCP + stateless decoder. Stock Android
+ * decodes through the vendor VCU daemon (userspace); mainline drives the
+ * same LAT/CORE blocks through the SCP with the ChromeOS MT8192 firmware
+ * (mediatek/mt8192/scp.img: H.264, VP8, VP9). The SCP is off at handover
+ * (LK never loads it: SRAM power-down 0xffffffff, SRAM empty); mtk_scp
+ * powers its SRAM, loads the firmware and releases core 0. Same SCP as
+ * MT8192 (SRAM 0x10500000 1 MiB, cfg 0x10720000, IPC SPI 435: stock DTB).
+ * No pinctrl (Asurada's SCP_VREQ pin is a Chromebook board detail) and no
+ * cros-ec child. Both drivers are modules, blacklisted at boot until V1
+ * passes.
+ */
+&scp {
+	status = "okay";
+	firmware-name = "mediatek/mt8192/scp.img";
+	memory-region = <&scp_mem>;
+};
+
+/*
+ * Video I1 (docs/video-chromebook.md): the decoder behind the M4U, as on
+ * the Chromebooks (mt8192.dtsi `iommus` kept). larb4/5 come up with
+ * MMU_EN = 1 on every port, so the M4U is required, not optional; the
+ * decoder's IOVAs come from region 1 (4-8 GiB, mtk_iommu mt8192_multi_dom)
+ * with the larb bank select, the layout the SCP firmware runs with.
+ */
 &vcodec_dec {
-	status = "disabled";
+	status = "okay";
 };
 
 &vcodec_enc {
@@ -884,12 +935,13 @@
 	status = "disabled";
 };
 
+/* Video I1: the decoder's larbs (larb4 VDEC2 core, larb5 VDEC LAT) */
 &larb4 {
-	status = "disabled";
+	status = "okay";
 };
 
 &larb5 {
-	status = "disabled";
+	status = "okay";
 };
 
 &larb7 {
@@ -1312,8 +1364,18 @@
 		/delete-node/ power-domain@MT8192_POWER_DOMAIN_ISP2;
 		/delete-node/ power-domain@MT8192_POWER_DOMAIN_MDP;
 		/delete-node/ power-domain@MT8192_POWER_DOMAIN_VENC;
-		/delete-node/ power-domain@MT8192_POWER_DOMAIN_VDEC;
 		/delete-node/ power-domain@MT8192_POWER_DOMAIN_CAM;
+
+		/*
+		 * Video V1 (docs/video-stock.md): VDEC (+VDEC2) back. Off at
+		 * handover (0x33c/0x340 = 0x1112, status bits 15/16 clear), so
+		 * probe is a first power-on. Mainline MT8192 data = vendor
+		 * MT6873 spm_mtcmos_ctrl_vde/vde2: PWR_CON 0x33c/0x340, status
+		 * bits 15/16 at 0x16c/0x170, SRAM_PDN bit 8 / ack bit 12, bus
+		 * protect INFRA MM 0x2d4/0x2d8/0x2ec bit 24 then bit 25 (VDE
+		 * only; VDE2 has none in both). Not KEEP_DEFAULT_OFF: on at
+		 * probe, then the decoder's runtime PM switches it.
+		 */
 	};
 };
 

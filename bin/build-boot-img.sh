@@ -89,6 +89,9 @@ GOODIX_CORE_SHA=aa897b60353dce96be21273f841debde6fa4536f964e5006d6991153860413ff
 LVTS_SHA=de9e97ac7450d4edccd0af06010a67c9ae9df5679b4cf1dab815ea8ab83572fd
 # Display Stage 3: audited SH8802B panel driver (stock init/off/brightness only).
 PANEL_SHA=63780c0ef6443beb5b0d8c25f00a24dd603486b2b69162a01a0735ae6318d97d  # frame pacing (2026-11-26): mode HFP 59 -> 21 only (63.00 Hz, porches not sent in command mode)
+SCP_SHA=2b29e1a7c0c3de1a72bc9b0935b401146090c40b089600c0d3154691ef3e66e4  # video V1: unmodified v6.18.58
+IOMMU_SHA=1b12302bcec88f332447ca9f1e8920e1d37e40da358a5496beb856ff7649dd9e  # video I1: unmodified v6.18.58
+SMI_SHA=d4d051520e02d4da0381ec46e9ab3d123f3e947f4477e0f3520bda01719c2cf7  # video I1: unmodified v6.18.58
 # Audio A1 (docs/audio-stock.md "What the PMIC sees"): the MT6359 codec
 # (v6.18.58 + A1c volume delta: probe and DAPM write only the audio block
 # 0x2300-0x26ff plus pad/GPIO-mode 0x32-0xe8 and DCXO_CW12 0x7a8) and the
@@ -269,13 +272,19 @@ if grep -qE '^CONFIG_MTK_SCPSYS_PM_DOMAINS=y' "$KCONF"; then
 	# Audio A1: + AUDIO (0), no child, no domain-supply (checked below).
 	[[ "$TOP" == "power-domain@0 power-domain@1 power-domain@2 power-domain@9 " ]] \
 		|| refuse "spm top-level domains are not AUDIO (0), CONN (1), MFG0 (2), DISP (9): $TOP"
-	ALL="$(grep -oP 'power-domain@\K[0-9a-f]+(?= \{$)' <<<"$SPM_NODE" | sort | tr '\n' ' ')"
-	[[ "$ALL" == "0 1 2 3 4 5 6 7 8 9 " ]] || refuse "spm domains are not exactly AUDIO, CONN, MFG0-6, DISP: $ALL"
+	ALL="$(grep -oP 'power-domain@\K[0-9a-f]+(?= \{$)' <<<"$SPM_NODE" | sort -n | tr '\n' ' ')"
+	# Video V1 (docs/video-stock.md): + VDEC (15) under DISP, VDEC2 (16)
+	# under VDEC; nothing else under DISP (checked below).
+	[[ "$ALL" == "0 1 2 3 4 5 6 7 8 9 15 16 " ]] || refuse "spm domains are not exactly AUDIO, CONN, MFG0-6, DISP, VDEC, VDEC2: $ALL"
 	AUD_NODE="$(awk '/^\t\t\t\tpower-domain@0 \{$/{f=1} f{print} f&&/^\t\t\t\t};$/{exit}' <<<"$SPM_NODE")"
 	grep -q 'power-domain@[0-9a-f]* {' <<<"$(tail -n +2 <<<"$AUD_NODE")" && refuse "AUDIO has child domains"
 	grep -q 'domain-supply' <<<"$AUD_NODE" && refuse "AUDIO has a domain-supply"
 	DISP_NODE="$(awk '/^\t\t\t\tpower-domain@9 \{$/{f=1} f{print} f&&/^\t\t\t\t};$/{exit}' <<<"$SPM_NODE")"
-	grep -q 'power-domain@[0-9a-f]* {' <<<"$(tail -n +2 <<<"$DISP_NODE")" && refuse "DISP has child domains"
+	DISP_KIDS="$(grep -oP '^\t\t\t\t\tpower-domain@\K[0-9a-f]+(?= \{$)' <<<"$DISP_NODE" | tr '\n' ' ')"
+	[[ "$DISP_KIDS" == "15 " ]] || refuse "DISP children are not exactly VDEC: $DISP_KIDS"
+	VDEC_KIDS="$(grep -oP '^\t\t\t\t\t\tpower-domain@\K[0-9a-f]+(?= \{$)' <<<"$DISP_NODE" | tr '\n' ' ')"
+	[[ "$VDEC_KIDS" == "16 " ]] || refuse "VDEC children are not exactly VDEC2: $VDEC_KIDS"
+	grep -q 'domain-supply' <<<"$DISP_NODE" && refuse "DISP/VDEC/VDEC2 has a domain-supply"
 	# G-S3: one domain-supply, on MFG0 (power-domain@2 at the top level),
 	# checked against the vgpu phandle in the GPU section below.
 	[[ "$(grep -c 'domain-supply' <<<"$SPM_NODE")" -le 1 ]] || refuse "more than one domain-supply"
@@ -419,6 +428,57 @@ if grep -qE '^CONFIG_DRM_MEDIATEK=m' "$KCONF"; then
 	[[ "$(sha256sum < "$ROOT/build/src/drivers/gpu/drm/panel/panel-shenghe-sh8802b.c" | cut -d' ' -f1)" == "$PANEL_SHA" ]] \
 		|| refuse "panel-shenghe-sh8802b.c is not the audited source"
 fi
+# Video V1 (docs/video-stock.md): SCP + decoder only as modules; the SCP
+# with the ChromeOS MT8192 firmware and its pool exactly at 0x50000000
+# (the firmware's DRAM segment), clear of every LK mblock; mtk_scp pinned
+# (unmodified v6.18.58); no IOMMU/SMI/larb node enabled (the modules exist
+# only for Kconfig) and the encoder (VENC domain not described) off.
+grep -qE '^CONFIG_MTK_SCP=y' "$KCONF" && refuse "MTK_SCP built in (module only)"
+grep -qE '^CONFIG_VIDEO_MEDIATEK_VCODEC=y' "$KCONF" && refuse "VIDEO_MEDIATEK_VCODEC built in (module only)"
+grep -qE '^CONFIG_MTK_IOMMU=y' "$KCONF" && refuse "MTK_IOMMU built in"
+grep -qE '^CONFIG_MTK_SMI=y' "$KCONF" && refuse "MTK_SMI built in"
+SCP_NODE="$(awk '/^\t\tscp@10500000 \{$/{f=1} f{print} f&&/^\t\t};$/{exit}' <<<"$DTS_TEXT")"
+if grep -q 'status = "okay";' <<<"$SCP_NODE"; then
+	grep -qE '^CONFIG_MTK_SCP=m$' "$KCONF" || refuse "SCP node without the SCP module"
+	[[ "$(sha256sum < "$ROOT/build/src/drivers/remoteproc/mtk_scp.c" | cut -d' ' -f1)" == "$SCP_SHA" ]] \
+		|| refuse "mtk_scp.c is not the audited source"
+	grep -q 'firmware-name = "mediatek/mt8192/scp.img";' <<<"$SCP_NODE" || refuse "SCP firmware is not mediatek/mt8192/scp.img"
+	grep -qE 'pinctrl|cros-ec' <<<"$SCP_NODE" && refuse "SCP node has pinctrl or a cros-ec child"
+	SCP_MEM_PH="$(grep -oP 'memory-region = <\K[^>]+' <<<"$SCP_NODE")"
+	SCP_MEM="$(awk -v ph="phandle = <$SCP_MEM_PH>;" '/^\t\t[a-z][^ ]* \{$/{buf=""; f=1} f{buf=buf $0 "\n"} f&&/^\t\t};$/{if (index(buf, ph)) {printf "%s", buf; exit} f=0}' <<<"$DTS_TEXT")"
+	grep -q 'reg = <0x00 0x50000000 0x00 0x2900000>;' <<<"$SCP_MEM" && grep -q 'no-map;' <<<"$SCP_MEM" \
+		&& grep -q 'compatible = "shared-dma-pool";' <<<"$SCP_MEM" \
+		|| refuse "SCP memory-region is not the 0x50000000 +0x2900000 no-map pool"
+fi
+VDEC_NODE="$(awk '/^\t\tvideo-codec@16000000 \{$/{f=1} f{print} f&&/^\t\t};$/{exit}' <<<"$DTS_TEXT")"
+if grep -q 'status = "okay";' <<<"$VDEC_NODE"; then
+	grep -qE '^CONFIG_VIDEO_MEDIATEK_VCODEC=m$' "$KCONF" || refuse "decoder node without the vcodec module"
+	grep -q 'status = "okay";' <<<"$SCP_NODE" || refuse "decoder enabled without the SCP"
+	# Video I1 (docs/video-chromebook.md): decoder behind the M4U.
+	grep -q 'iommus = ' <<<"$VDEC_NODE" || refuse "decoder without iommus (I1: M4U required)"
+fi
+# Video I1: M4U + SMI common + exactly larb4/larb5, only as modules with
+# the audited (unmodified v6.18.58) mtk_iommu.c / mtk-smi.c; no other
+# enabled node may point at the M4U (display stays physical).
+M4U_NODE="$(awk '/^\t\tm4u@1401d000 \{$/{f=1} f{print} f&&/^\t\t};$/{exit}' <<<"$DTS_TEXT")"
+SMI_NODE="$(awk '/^\t\tsmi@14002000 \{$/{f=1} f{print} f&&/^\t\t};$/{exit}' <<<"$DTS_TEXT")"
+LARBS_ON="$(awk '/^\t\tlarb@[0-9a-f]+ \{$/{f=1; n=$1} f&&/status = "okay";/{print n} f&&/^\t\t};$/{f=0}' <<<"$DTS_TEXT" | sort | tr '\n' ' ')"
+if grep -q 'status = "okay";' <<<"$M4U_NODE"; then
+	grep -qE '^CONFIG_MTK_IOMMU=m$' "$KCONF" && grep -qE '^CONFIG_MTK_SMI=m$' "$KCONF" \
+		|| refuse "M4U enabled without MTK_IOMMU/MTK_SMI as modules"
+	[[ "$(sha256sum < "$ROOT/build/src/drivers/iommu/mtk_iommu.c" | cut -d' ' -f1)" == "$IOMMU_SHA" ]] \
+		&& [[ "$(sha256sum < "$ROOT/build/src/drivers/memory/mtk-smi.c" | cut -d' ' -f1)" == "$SMI_SHA" ]] \
+		|| refuse "mtk_iommu.c / mtk-smi.c is not the audited source"
+	grep -q 'status = "okay";' <<<"$SMI_NODE" || refuse "M4U without SMI common"
+	[[ "$LARBS_ON" == "larb@1600d000 larb@1602e000 " ]] || refuse "enabled larbs are not exactly larb5/larb4: $LARBS_ON"
+	IOMMU_USERS="$(awk '/^\t\t[a-z][^ ]*@[0-9a-f]+ \{$/{f=1; n=$1; ok=1; io=0} f&&/^\t\t\t?status = "disabled";/{ok=0} f&&/iommus = /{io=1} f&&/^\t\t};$/{if (ok && io) print n; f=0}' <<<"$DTS_TEXT" | tr '\n' ' ')"
+	[[ "$IOMMU_USERS" == "video-codec@16000000 " ]] || refuse "enabled M4U users are not exactly the decoder: $IOMMU_USERS"
+else
+	grep -q 'status = "okay";' <<<"$SMI_NODE" && refuse "SMI common enabled without the M4U"
+	[[ -z "$LARBS_ON" ]] || refuse "SMI larb enabled without the M4U: $LARBS_ON"
+fi
+awk '/^\t\tvcodec@17020000 \{$/{f=1} f{print} f&&/^\t\t};$/{exit}' <<<"$DTS_TEXT" | grep -q 'status = "okay";' \
+	&& refuse "video encoder enabled (VENC not audited)"
 # LK applies the dtbo overlay: the base DTB needs __symbols__.
 grep -q '__symbols__' <<<"$DTS_TEXT" || refuse "DTB built without -@ (LK overlay would fail)"
 

@@ -1545,3 +1545,62 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   positions): +7..+9 dB driver peak at 4-5 kHz, roll-off below 700 Hz.
   A/B: C (stock HPF + 3 dB @650 Hz, -7 dB @4.8 kHz, -3 dB) clearly best;
   now the gemini-debian default (user), stock-only filter kept.
+
+## 2026-11-26 — Video V0/V1: SCP + stateless decoder — PRE-FLASH CHECK
+
+- New `docs/video-stock.md` (stock VCU vs mainline SCP path, register
+  audit, plan V1-V5). Read only: video domains and SCP off at handover
+  (SCP SRAM powered down and empty: LK never loads it).
+- ChromeOS `mediatek/mt8192/scp.img` (Debian firmware-mediatek, same
+  sha256 as linux-firmware): DRAM segment at physical 0x50000000;
+  decodes H.264/VP8/VP9 (no HEVC/AV1), encodes H.264.
+- V1 image `boot-v1.img` d42450bd… (uname #30 expected): DT scp pool at
+  0x50000000, SCP, VDEC/VDEC2 domains, decoder without IOMMU; config
+  modules only. Guard extended. Modules installed (#29 tree as .k29),
+  blacklist `/etc/modprobe.d/astro-video.conf`, sync done. Copied to
+  livingwall, sha256 matches.
+
+## 2026-11-26 — Video: SCP blocked by vendor DEVAPC; Chromebook comparison
+
+- V1 decode hang root-caused (docs/video-stock.md "V1 root cause"): no SCP
+  write reaches VDECSYS; vendor BL31 (tee_a, TF-A v1.6) forbids remapped
+  domain 3 (SCP) on VDECSYS/VENCSYS (read back via DAPC_PERM_GET,
+  tools/devapc-perm). Linux runs at EL2. tee_a backed up
+  (backup/boot-chain/tee_a.bin, sha256 8989b490…).
+- docs/video-chromebook.md: Chromebook TF-A writes the same 256-entry MM
+  table with d3 open on MM_S_S-200/201/203/302 (idx 84/85/87/94); the
+  Astro table is a constant at atf.bin 0x2b550. Proposed: four-byte BL31
+  patch (option A), pending user decision.
+
+## 2026-11-26 — Video: tee_a DEVAPC patch (option A) — PRE-FLASH CHECK
+
+- `tools/tee-devapc/patch-tee-devapc.py` over stock tee_a (8989b490…):
+  out/tee_a-devapc.bin `ab0cc806…87ad`, 35 bytes (four d3 bytes +
+  cert2 atf hash). Copied to livingwall, sha256 matches. Astro synced.
+  Details and checks: docs/video-chromebook.md "Option A pre-flash check".
+
+## 2026-11-26 — Video I1 (decoder on the M4U) — PRE-FLASH CHECK
+
+- boot-i1.img `96ac4cc6…` (DTB-only on #30): iommu0 + smi_common +
+  larb4/5 okay, decoder `iommus` restored, display unchanged (physical).
+  Audit, guard, negative test, blacklist: docs/video-chromebook.md
+  "Stage I1 pre-flash check". Copied to livingwall, sha256 matches.
+
+## 2026-11-26 — Video: hardware decode WORKS (diagnostic tee_a + I1)
+
+- tee_a-devapc-all (d3 open on VDECSYS 84-91 + VENCSYS 92-96) + boot-i1
+  (decoder on the M4U): VP8, H.264, VP9 1080p bit-exact vs software
+  (150/150 each), ~150-300 fps. Details: docs/video-chromebook.md.
+
+## 2026-11-26 — Video: DEVAPC bisect done
+
+- Four flashes (b1-b4): minimal SCP set = Chromebook MM_S_S-200/201/203
+  (+ VENC -302) + **MM_S_S-205 (idx 89)**. b4 (`d01b6ad7…`) is on the
+  device and passes VP8/H.264/VP9 bit-exact; patch script default updated.
+
+## 2026-11-26 — Video: V2/V3 wrap-up
+
+- Autoload (blacklist removed), real YouTube content bit-exact, on-screen
+  playback via glimagesink (user: plays). waylandsink → KWin shows green
+  (open). gemini-debian package lists updated (uncommitted). AGENTS.md
+  status + next session plan (VA-API driver for Firefox) written.

@@ -1,0 +1,8 @@
+# kbuild output (out-of-tree test module, built against build/obj)
+*.ko
+*.o
+*.mod
+*.mod.c
+.*.cmd
+modules.order
+Module.symvers
