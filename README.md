@@ -17,11 +17,17 @@ from the stock kernel, device tree and Android images.
 
 ## Status
 
-**Early bring-up: not for users.** There are no images to download. The
-kernel boots to a small rescue initramfs with a framebuffer console and a
-USB network shell; there is no root filesystem or desktop yet. Flashing
-anything from this repository needs mtkclient, a full backup of the
-device first, and the ability to recover it.
+**Bring-up: not for users yet.** There are no images to download. The
+kernel boots Debian trixie from the internal UFS (`userdata`) into a
+Plasma 6 Wayland desktop with an SDDM login screen: mainline display
+driver on the command-mode AMOLED, panfrost GPU, touch, keyboard, Wi-Fi,
+speaker, CPU frequency scaling and thermal limits work, and hardware video
+decode (H.264, VP8, VP9) runs through the SCP like on MT8192 Chromebooks
+(status 2026-11-26). A small rescue initramfs with a USB network shell is
+still there for bring-up. Flashing anything from this repository needs
+mtkclient, a full backup of the device first, and the ability to recover
+it; video decode also needs a patched `tee_a` (secure firmware), made
+from your own stock dump by `tools/tee-devapc/` (`docs/video-chromebook.md`).
 
 ### Road to Beta 1
 
@@ -31,37 +37,44 @@ adapted to the Astro. Ticked = works on the Astro today.
 
 **Start and setup**
 - [ ] Setup opens on the first start and creates your account
-- [ ] After the restart, the login screen appears and your password works
+- [x] After the restart, the login screen appears and your password works
+      (SDDM on KWin; the account is still made by the image builder)
 
 **Screen and input**
-- [ ] The picture is right: no flicker, no wrong colours (today: console
-      only, through the bootloader's display path)
-- [ ] Touch works across the whole screen
-- [x] Every key on the keyboard types the right character (console,
-      Planet's US layout including the Fn layer)
-- [ ] Esc on the power key (short press), power on a long press
+- [x] The picture is right: no flicker, no wrong colours (mainline
+      display driver; full-screen animations still ~30 fps, docs/frame-pacing.md)
+- [x] Touch works across the whole screen
+- [x] Every key on the keyboard types the right character (console and
+      desktop, Planet's US layout including the Fn layer)
+- [ ] Esc on the power key (short press), power on a long press (Esc
+      works; the long-press power menu is not set up yet)
 - [ ] The keyboard backlight turns on (today: on/off only, used for boot
       codes)
 - [ ] Opening and closing the slide is seen (lock / wake)
 - [ ] The volume keys work
 
 **Network**
-- [ ] Wi-Fi connects, and Firefox opens a web page
-- [ ] Wi-Fi reconnects by itself after a restart
+- [ ] Wi-Fi connects, and Firefox opens a web page (Wi-Fi works, 2.4 and
+      5 GHz; the Firefox check is still to do)
+- [x] Wi-Fi reconnects by itself after a restart
 - [ ] Wi-Fi reconnects by itself after sleep
 - [ ] Bluetooth finds and pairs a device (mouse, keyboard or headphones)
 - [ ] Bluetooth headphones or a speaker play sound
 - [ ] A paired Bluetooth device reconnects by itself after sleep
 
 **Sound**
-- [ ] The speaker plays sound
+- [x] The speaker plays sound (stereo, stock gain and filter, measured EQ)
 - [ ] Headphones play sound
+- [ ] A YouTube video plays smoothly in Firefox (hardware decode works and
+      plays 1080p60 in a GStreamer player; Firefox needs the VA-API driver,
+      next)
 
 **Sleep and battery**
 - [ ] Closing the slide or the power key puts the Astro to sleep; the
       power key or opening the slide wakes it
 - [ ] After a night asleep the battery has dropped by only a few percent
-- [ ] A wall charger charges it, and the battery percent goes up
+- [ ] A wall charger charges it, and the battery percent goes up (battery
+      percent works; charging tested from a computer's USB port, 500 mA)
 
 **Ports and cards**
 - [ ] A USB stick or mouse works in the **left** port
@@ -74,8 +87,9 @@ adapted to the Astro. Ticked = works on the Astro today.
 - [ ] A game (KPatience, KSudoku or KBlocks) runs
 
 **Off and on**
-- [ ] Shut down from the menu switches the Astro off
-- [ ] Restart from the menu comes back to the login screen
+- [x] Shut down from the menu switches the Astro off (with USB plugged
+      in, the bootloader shows its charging screen instead)
+- [x] Restart from the menu comes back to the login screen
 
 ### Under the hood
 
@@ -84,32 +98,34 @@ What the checks above need, in the order planned
 
 **Working**
 - [x] Boot from `boot_a` through the stock bootloader (unlocked, orange
-      state), all 8 CPUs
-- [x] Both recovery escapes seen to work: watchdog reset and the 10 s
-      power-key reset
+      state), all 8 CPUs; both recovery escapes (watchdog, 10 s power key)
+- [x] UFS storage (HS-G3, 2 lanes, ~990 MB/s); Debian 13 on `userdata`
+- [x] Display: mainline mediatek DRM with command-mode DSI and the SH8802B
+      panel (stock init, brightness, off), burn-in safe idle blanking
+- [x] GPU: panfrost (Mali-G57) with the stock 358-748 MHz table; KWin on
+      GLES
+- [x] CPU frequency scaling (both clusters to 2.0 GHz, stock tables) and
+      LVTS thermal limits
+- [x] PMIC (MT6359P): Esc key, power off, battery level and temperature;
+      MT6360 charger and regulators
+- [x] Built-in keyboard (AW9523) and touchscreen (GT9897)
+- [x] Wi-Fi and Bluetooth (CONSYS, vendor WMT/gen4m stack as modules)
+- [x] Audio: speaker (stereo) and earpiece on the mainline MT8192 AFE +
+      MT6359 codec
+- [x] Hardware video decode: H.264, VP8, VP9 up to 1080p through the SCP
+      and mtk-vcodec-dec, behind the IOMMU (needs the patched `tee_a`;
+      `docs/video-chromebook.md`)
 - [x] USB device mode on the right port: network and shell
-- [x] Console on the AMOLED, blanked after 60 s idle (interim: through
-      the bootloader's display path, not a display driver)
-- [x] UFS storage at full link speed (HS-G3, 2 lanes, ~990 MB/s read);
-      read-only for now
-- [x] Built-in keyboard (AW9523) with the stock keymap and Planet's Fn
-      layer on the console
 
 **To do**
-1. [ ] Esc/power key: the first step that lets Linux talk to the PMIC
-       (MT6359P), with a fixed keys driver that never touches the reset
-       settings
-2. [ ] Root filesystem on UFS and Debian from gemini-debian (Fn layer =
-       the Cosmo's xkb layout)
-3. [ ] Volume keys, slide sensor
-4. [ ] Regulator audit, RTC, power off, charger (MT6360)
-5. [ ] Battery level, USB-C power delivery, CPU frequency scaling,
-       thermal limits
-6. [ ] Display driver: mediatek DRM with command-mode DSI and the SH8802B
-       panel
-7. [ ] Touchscreen (GT9897), left USB-C port, USB host mode, microSD
-8. [ ] GPU (panfrost, Mali-G57), sleep
-9. [ ] Wi-Fi and Bluetooth (CONSYS, as on the Cosmo), audio
+1. [ ] Video in Firefox (VA-API driver over V4L2, sandbox patch), zero-copy
+       display in KWin
+2. [ ] Volume keys, slide sensor, keyboard backlight levels, RTC
+3. [ ] Microphones, headphones and headset detection, Bluetooth audio
+4. [ ] Sleep (suspend), idle power gating of unused domains
+5. [ ] Left USB-C port, USB host mode, USB-C power delivery, microSD
+6. [ ] Charge voltage 4.40 V (stock), battery coulomb counter
+7. [ ] Display on the IOMMU, video encoder
 
 **Not planned for Beta 1:** modem (calls, SMS, mobile data), GPS,
 cameras, HDMI out, NFC, fingerprint reader, notification LEDs, vibration.
@@ -158,4 +174,6 @@ The kernel and everything in this repository are GPL-2.0 (`LICENSE`).
 - `docs/bringup-checklist.md`: every hardware block, its state and order
 - `docs/hardware-map.md`, `docs/p0-findings.md`: hardware and stock facts
 - `docs/flashing.md`: mtkclient procedure and restoring stock
+- `docs/video-stock.md`, `docs/video-chromebook.md`: hardware video decode
+  (SCP, DEVAPC, IOMMU) and how it compares with MT8192 Chromebooks
 - `docs/session-log.md`: bring-up history and test results
