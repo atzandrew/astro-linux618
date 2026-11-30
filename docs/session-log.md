@@ -1658,3 +1658,13 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
 - Side note: reading every regmap's `registers` in debugfs hung the board
   (gated clock-controller maps; stuck in SDDM, power-key reset). Read
   only `10026000.pwrap/registers` for 0xa12.
+
+## 2026-11-30 — Firefox 30 Hz: narrowed to the Mesa MTK untile
+
+- GStreamer hardware H.264 1080p60, true full screen: 59.99 fps, 2
+  dropped; KWin composites (plane 0 = kwin_wayland buffer; OVL cannot
+  rotate 90). Firefox drop page: 20 % (A), native compositor 34 % (B,
+  reverted), 8 % over a 2.5 min run (C). Software decode (D): Firefox
+  compute 5.6 -> 0.12 ms/frame. Details: docs/kwin-gpu-cost.md
+  "Firefox full-screen video". Test prefs removed from the youtube-hw
+  profile; panfrost profiling back off.

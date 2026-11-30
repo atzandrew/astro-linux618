@@ -194,3 +194,38 @@ window or plays (it did right after the lock).
 Rebuild: gemini-debian bin/build-mesa-astro.sh (~30-60 min, full Debian
 package); the Cosmo now runs the same +astro1 build (installed and held by
 hand on 2026-11-29, not in the Cosmo image builder).
+
+## Firefox full-screen video: where the GPU time goes (2026-11-30, DI1 kernel)
+
+Same clip three ways (bbb 1080p60, full screen, panel 60 Hz):
+
+| Path | Dropped |
+|---|---|
+| GStreamer v4l2slh264dec -> waylandsink fullscreen | 2 / ~1290 (0.2 %) |
+| Firefox, hardware decode (VA-API), defaults | 8-20 % (varies by run) |
+| Firefox, `gfx.webrender.compositor.force-enabled` | 34 % (worse; dropped) |
+
+KWin never direct-scans a full-screen client here: the output is rotated
+90 degrees and OVL supports only 0/180 + reflect (mtk_disp_ovl.c), so
+the primary plane always holds KWin's buffer. KWin compositing the
+rotated GStreamer video still holds 60 fps.
+
+Per-client panfrost GPU time (`tools/frame-pacing/gpusample.sh`, fdinfo
+drm-engine-*, profiling on), Firefox full screen:
+
+| | hardware decode | software decode |
+|---|---|---|
+| Firefox vertex-tiler (compute) | 336 ms/s (5.6 ms/frame) | 7 ms/s |
+| Firefox fragment | 148 ms/s | 157 ms/s |
+| KWin fragment | 436 ms/s | 362 ms/s |
+| KWin vertex-tiler | 122 ms/s | 44 ms/s |
+
+The GPU is not saturated (job slots ~46 % / ~58 % busy), but per frame
+Firefox compute (~5.6 ms) -> Firefox draw (~2.5 ms) -> KWin composite
+(~7-9 ms) is about one refresh, so frames miss their slot in bursts.
+Firefox's compute time is the MTK untile of the decoder's MM21 frames:
+without hardware decode (no MTK-tiled buffers) it drops from 5.6 to
+0.12 ms per frame. That is ~10x the +astro2 synthetic test (0.6 ms per
+frame), so the real path untiles more often or more expensively than
+the test. Next: count untiles and shadow-resource creations per frame in
+Firefox (Mesa debug), then fix in Mesa. No Firefox change needed.
