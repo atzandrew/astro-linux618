@@ -242,3 +242,30 @@ are 16 bytes wide, so every 16-byte tile row is contiguous in source and
 destination: one invocation per row with a 128-bit global load/store is
 4x fewer invocations and no image path. Expected several times faster;
 ~1-1.5 ms per frame would put Firefox's chain well inside 16.7 ms.
+
+## Mesa +astro4: untile by 16-byte tile rows (2026-11-30)
+
+Patch gemini-debian patches/mesa-panfrost-mtk-detile-16b-rows-26.1.6.patch
+(after the three +astro3 patches): one invocation per 16-byte tile row,
+128-bit global load/store, 16x8 workgroups, BOs tracked with
+panfrost_batch_read/write_rsrc. Debs: gemini-debian out/mesa-astro4
+(container script build/mesa-astro4-in-container.sh, not tracked, as
++astro3); installed and held on the Astro (same 8 packages as +astro3).
+
+`tools/video/mtktile-test.c` now builds at other sizes (-DW= -DH=;
+built in a debian:trixie container, the device has no compiler):
+
+| | +astro3 | +astro4 |
+|---|---|---|
+| 256x256 | 0.80 ms | 0.63 ms |
+| 1920x1088 | 5.80 ms | 3.42 ms |
+
+Both 0 bad pixels. (MODE=kwin at 1080p ~75 ms on both: the CPU refill of
+the frame each iteration, not the GPU.)
+
+Firefox drop page, full screen, +astro4: untile compute 5.6 -> 2.69 ms
+per frame (Firefox vertex-tiler), Firefox fragment 2.66, KWin fragment
+6.75 ms per frame. Drops: 7 % in a 20 s window (+astro3: 19-20 %), 7.6 %
+over 98 s (+astro3 long run C: 8 %). 39 of 98 seconds had no drop; most
+of the loss is a few bursts of 27-40 drops in one second. Visibly
+smoother, a few hitches left. Next: what stalls in the bursts.

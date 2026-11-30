@@ -31,8 +31,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#define W 256	/* luma width/height; multiples of the 16x32 tile */
+#ifndef W	/* luma width/height; multiples of the 16x32 tile; -DW= -DH= */
+#define W 256
+#endif
+#ifndef H
 #define H 256
+#endif
 
 static double now(void)
 {

@@ -1668,3 +1668,10 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   compute 5.6 -> 0.12 ms/frame. Details: docs/kwin-gpu-cost.md
   "Firefox full-screen video". Test prefs removed from the youtube-hw
   profile; panfrost profiling back off.
+
+## 2026-11-30 — Mesa +astro4 (untile by 16-byte rows): installed
+
+- Untile 1080p 5.80 -> 3.42 ms per frame, pixel-exact; Firefox untile
+  compute 5.6 -> 2.7 ms per frame; drops 7-7.6 %, mostly short bursts;
+  smoother with a few hitches left. Details: docs/kwin-gpu-cost.md
+  "Mesa +astro4". Device: +astro4 installed and held (8 packages).

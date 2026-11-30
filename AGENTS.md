@@ -162,7 +162,7 @@ the IOMMU). Still to try for that: Firefox native compositor
 fullscreen video (~5 ms/frame); whether KWin direct-scans the video is
 not yet checked.
 
-**Video state (2026-11-29 late)**: Mesa +astro3 installed and held
+**Video state (2026-11-30)**: Mesa **+astro4** installed and held (untile by 16-byte rows, docs/kwin-gpu-cost.md; was +astro3
 (gemini-debian out/mesa-astro3; +astro2 + single-plane MTK-tiled imports
 not external-only): KWin zero-copy MM21 video no longer green,
 GStreamer waylandsink VP9 1080p60 6/1492 dropped. No hardware AV1 on
