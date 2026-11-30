@@ -148,6 +148,27 @@ patch did not change KWin's frames is open (not pursued). Tracing test
 kernels: KLOCAL=-tr2 KFRAG=kernel/config/trace.config (own module tree);
 tools in `tools/frame-pacing/` (README).
 
+**KWin half rate FIXED (2026-11-29, `docs/frame-pacing.md` "Root cause
+found")**: RDMA0 memory-priority thresholds left by LK exceeded our 5 KiB
+FIFO, so the display held ultra priority through every frame transfer and
+starved the GPU; mtk_disp_rdma.c now sets them from the FIFO size. Menu at
+15.9 ms per frame with blur on.
+
+**KWin GPU cost vs the Cosmo (2026-11-29, `docs/kwin-gpu-cost.md`)**: the
+Astro's KWin does several times the Cosmo's GPU work per frame on a GPU
+twice as fast. Main KWin cost: blur + background contrast (on here, off on
+the Cosmo): each blurred window reads the live framebuffer every frame, so
+panfrost ends the render pass mid-frame (~0.4-0.75 ms fixed cost per read;
+blur strength irrelevant). Ruled out: GL vs GLES, brightness, Night Light,
+output config, scanout format, GPU clocks/cores; sRGB windows take KWin's
+identity path. Real KWin GPU per menu frame ~7 ms (sync trace); some
+frames wait 10-15 ms behind clients' GPU jobs. Staged, not installed:
+v6.19 panfrost module with JM-context priorities so KWin gets a
+high-priority queue (/var/tmp/pf619, test needs a reboot + login).
+Firefox video: ~5.7 ms GPU per frame in WebRender + 2 MTK untiles per
+frame in Mesa. Blur stays on (user). The Cosmo now runs the +astro1 Mesa
+too (installed by hand, held).
+
 **Video decode (2026-11-26, `docs/video-stock.md`, `docs/video-chromebook.md`)**:
 hardware VP8/H.264/VP9 decode WORKS (bit-exact vs software, 1080p60 at
 ~300 fps). Device state: `boot_a` = `boot-i1.img` (DTB-only on #30: SCP +
@@ -165,7 +186,19 @@ CPU); `waylandsink` zero-copy (DMA-BUF NV12 + DRM_FORMAT_MOD_MTK_16L_32S_TILE)
 shows dark green in KWin 6.3.6 although headless GL import is correct (open).
 Idle: VDEC/MFG domains stay on (power-controller sync_state blocked by
 postmask/dither; try `fw_devlink.sync_state=timeout` as its own test).
-**Next session (user, 2026-11-26): build the VA-API driver** (masterxq
+**VA-API driver (2026-11-29): works, bit-exact** on all five test clips
+(H.264, VP8, VP9; full 3600-frame BBB clips), 262 fps H.264 / 335 fps VP9
+at 1080p. Source: masterxq/libva-v4l2_request `lisbon` + one local fix on
+branch `astro` in ~/Build/ref/libva-v4l2_request (f97dda3: DPB `pic_num`
+must be PicNum/FrameNumWrap, not FrameNum; mtk-vcodec-dec applies
+ref-list modification against it, so x264 B-pyramid drifted after the
+first frame_num wrap). Upstream candidate. Built in a podman debian:trixie
+container against our 6.18 uapi headers (trixie libdrm 2.4.124 lacks
+DRM_FORMAT_MOD_MTK_16L_32S_TILE). Test copy on the device:
+/var/tmp/va (LIBVA_DRIVERS_PATH=/var/tmp/va LIBVA_DRIVER_NAME=v4l2_request),
+not installed system-wide yet. Control diff tool: tools/video/v4l2ctl-log.c
+(LD_PRELOAD, logs H.264 stateless controls; diff GStreamer vs VA).
+**Was next (user, 2026-11-26): build the VA-API driver** (masterxq
 libva-v4l2_request MM21 fork) for Firefox, then the RDD-sandbox patch
 (Mozilla 2080696; masterxq/pocket-debs #22 backport for 153 ESR), YouTube in
 Firefox, WebRender on panfrost; the KWin green (Mesa MTK-tile detile vs

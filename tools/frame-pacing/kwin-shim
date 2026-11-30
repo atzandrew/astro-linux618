@@ -1,0 +1,6 @@
+#!/bin/sh
+# TEMPORARY experiment shim (2026-11-29): per-restart env for KWin A/B tests.
+# KWIN_EXEC (set in /var/tmp/kwin-env) picks another kwin_wayland binary, e.g. an
+# uncapped copy so the loader honours LD_LIBRARY_PATH for a test Mesa.
+[ -r /var/tmp/kwin-env ] && . /var/tmp/kwin-env
+exec "${KWIN_EXEC:-/usr/bin/kwin_wayland}" "$@"

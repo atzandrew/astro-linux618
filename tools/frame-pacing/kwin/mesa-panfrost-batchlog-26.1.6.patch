@@ -1,0 +1,216 @@
+diff --git a/src/gallium/drivers/panfrost/pan_cmdstream.c b/src/gallium/drivers/panfrost/pan_cmdstream.c
+index a2387c7..3eba962 100644
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -3420,6 +3420,21 @@ panfrost_draw_get_vertex_count(struct panfrost_batch *batch,
+    return vertex_count;
+ }
+ 
++
++/* Astro debug (PAN_BATCHLOG): note the fragment shader of each draw */
++static inline void
++pan_blog_note_fs(struct panfrost_context *ctx, struct panfrost_batch *batch)
++{
++   struct panfrost_uncompiled_shader *fs = ctx->uncompiled[MESA_SHADER_FRAGMENT];
++   const char *n = (fs && fs->nir && fs->nir->info.name) ? fs->nir->info.name : "?";
++   size_t l = strlen(batch->blog_fs);
++   if (strstr(batch->blog_fs, n) || l + strlen(n) + 2 >= sizeof(batch->blog_fs))
++      return;
++   if (l)
++      batch->blog_fs[l++] = ',';
++   strcpy(batch->blog_fs + l, n);
++}
++
+ static void
+ panfrost_single_draw_direct(struct panfrost_batch *batch,
+                             const struct pipe_draw_info *info,
+@@ -3475,6 +3490,7 @@ panfrost_single_draw_direct(struct panfrost_batch *batch,
+ #endif
+ 
+    JOBX(launch_draw)(batch, info, drawid_offset, draw, vertex_count);
++   pan_blog_note_fs(ctx, batch);
+    batch->draw_count++;
+ }
+ 
+@@ -3610,6 +3626,7 @@ panfrost_draw_indirect(struct pipe_context *pipe,
+       return;
+ 
+    JOBX(launch_draw_indirect)(batch, &tmp_info, drawid_offset, indirect);
++   pan_blog_note_fs(ctx, batch);
+    batch->draw_count++;
+ }
+ 
+diff --git a/src/gallium/drivers/panfrost/pan_job.c b/src/gallium/drivers/panfrost/pan_job.c
+index a4e9e12..07658d4 100644
+--- a/src/gallium/drivers/panfrost/pan_job.c
++++ b/src/gallium/drivers/panfrost/pan_job.c
+@@ -16,6 +16,71 @@
+ #include "pan_bo.h"
+ #include "pan_context.h"
+ #include "pan_trace.h"
++
++/*
++ * Astro debug (test builds only): PAN_BATCHLOG=<file> logs one line per
++ * submitted batch: CLOCK_MONOTONIC ns, why it was submitted, framebuffer
++ * size, colour target 0 (resource size, format, modifier, preload/clear),
++ * tile size, draw count and draw extent.
++ */
++#include <stdio.h>
++#include <stdlib.h>
++#include <time.h>
++static const char *pan_blog_kind = "", *pan_blog_reason = "";
++static FILE *pan_blog_file;
++static bool pan_blog_init_done;
++
++#include <fcntl.h>
++#include <unistd.h>
++static int
++pan_blog_gpu_mhz(void)
++{
++   static int fd = -2;
++   char buf[32];
++   if (fd == -2)
++      fd = open("/sys/class/devfreq/13000000.gpu/cur_freq", O_RDONLY);
++   if (fd < 0)
++      return -1;
++   ssize_t n = pread(fd, buf, sizeof(buf) - 1, 0);
++   if (n <= 0)
++      return -1;
++   buf[n] = 0;
++   return (int)(atoll(buf) / 1000000);
++}
++
++static void
++pan_blog(struct panfrost_batch *batch, const struct pan_fb_info *fb)
++{
++   if (!pan_blog_init_done) {
++      const char *path = getenv("PAN_BATCHLOG");
++      pan_blog_init_done = true;
++      if (path)
++         pan_blog_file = fopen(path, "a");
++   }
++   if (!pan_blog_file)
++      return;
++
++   struct timespec ts;
++   clock_gettime(CLOCK_MONOTONIC, &ts);
++   struct pipe_resource *rt0 = batch->key.nr_cbufs ? batch->key.cbufs[0].texture : NULL;
++   struct panfrost_resource *r0 = rt0 ? pan_resource(rt0) : NULL;
++   fprintf(pan_blog_file,
++           "%lld kind=%s reason=\"%s\" fb=%ux%u rts=%u rt0=%p %ux%u fmt=%s mod=0x%llx shared=%d preload=%d clear=0x%x draws=0x%x tile=%u ndraw=%u ext=%u,%u-%u,%u comp=%u zs=%d fs=%s mhz=%d\n",
++           (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec, pan_blog_kind,
++           pan_blog_reason ? pan_blog_reason : "", fb->width, fb->height,
++           fb->rt_count, (void *)rt0, rt0 ? rt0->width0 : 0, rt0 ? rt0->height0 : 0,
++           rt0 ? util_format_short_name(rt0->format) : "-",
++           r0 ? (unsigned long long)r0->modifier : 0ULL,
++           rt0 ? !!(rt0->bind & PAN_BIND_SHARED_MASK) : 0,
++           fb->rt_count ? fb->rts[0].preload : 0, batch->clear, batch->draws,
++           fb->tile_size, batch->draw_count, batch->minx, batch->miny,
++           batch->maxx, batch->maxy, batch->compute_count,
++           batch->key.zsbuf.texture != NULL,
++           batch->blog_fs[0] ? batch->blog_fs : "-", pan_blog_gpu_mhz());
++   fflush(pan_blog_file);
++   pan_blog_kind = "other";
++   pan_blog_reason = "";
++}
+ #include "pan_util.h"
+ 
+ #define foreach_batch(ctx, idx)                                                \
+@@ -165,7 +230,8 @@ panfrost_get_batch(struct panfrost_context *ctx,
+    /* The selected slot is used, we need to flush the batch */
+    if (batch->seqnum) {
+       perf_debug(ctx, "Flushing batch due to seqnum overflow");
+-      panfrost_batch_submit(ctx, batch);
++            (pan_blog_kind = "seqnum", pan_blog_reason = "",
++       panfrost_batch_submit(ctx, batch));
+    }
+ 
+    if (panfrost_batch_init(ctx, key, batch)) {
+@@ -233,7 +299,8 @@ panfrost_get_fresh_batch_for_fbo(struct panfrost_context *ctx,
+ 
+    if (batch->draw_count + batch->compute_count > 0) {
+       perf_debug(ctx, "Flushing the current FBO due to: %s", reason);
+-      panfrost_batch_submit(ctx, batch);
++            (pan_blog_kind = "fbo-switch", pan_blog_reason = reason,
++       panfrost_batch_submit(ctx, batch));
+       batch = panfrost_get_batch(ctx, &ctx->pipe_framebuffer);
+    }
+ 
+@@ -266,7 +333,8 @@ panfrost_batch_update_access(struct panfrost_batch *batch,
+ 
+    /* Both reads and writes flush the existing writer */
+    if (writer != NULL && writer != batch)
+-      panfrost_batch_submit(ctx, writer);
++            (pan_blog_kind = "access-writer", pan_blog_reason = "",
++       panfrost_batch_submit(ctx, writer));
+ 
+    /* Writes (only) flush readers too */
+    if (writes) {
+@@ -280,7 +348,8 @@ panfrost_batch_update_access(struct panfrost_batch *batch,
+ 
+          /* Submit if it's a user */
+          if (panfrost_batch_uses_resource(other_batch, rsrc))
+-            panfrost_batch_submit(ctx, other_batch);
++                        (pan_blog_kind = "access-reader", pan_blog_reason = "",
++             panfrost_batch_submit(ctx, other_batch));
+       }
+    }
+ }
+@@ -730,6 +799,7 @@ panfrost_batch_submit(struct panfrost_context *ctx,
+    ret = screen->vtbl.submit_batch(batch, &fb);
+    if (ret)
+       mesa_loge("panfrost_batch_submit failed: %d\n", ret);
++   pan_blog(batch, &fb);
+ 
+    /* We must reset the damage info of our render targets here even
+     * though a damage reset normally happens when the DRI layer swaps
+@@ -765,11 +835,13 @@ panfrost_flush_all_batches(struct panfrost_context *ctx, const char *reason)
+    if (!batch)
+       return;
+ 
+-   panfrost_batch_submit(ctx, batch);
++      (pan_blog_kind = "flush-all-cur", pan_blog_reason = reason,
++    panfrost_batch_submit(ctx, batch));
+ 
+    for (unsigned i = 0; i < PAN_MAX_BATCHES; i++) {
+       if (ctx->batches.slots[i].seqnum)
+-         panfrost_batch_submit(ctx, &ctx->batches.slots[i]);
++                  (pan_blog_kind = "flush-all", pan_blog_reason = reason,
++          panfrost_batch_submit(ctx, &ctx->batches.slots[i]));
+    }
+ }
+ 
+@@ -784,7 +856,8 @@ panfrost_flush_writer(struct panfrost_context *ctx,
+ 
+    if (entry) {
+       perf_debug(ctx, "Flushing writer due to: %s", reason);
+-      panfrost_batch_submit(ctx, entry->data);
++            (pan_blog_kind = "writer", pan_blog_reason = reason,
++       panfrost_batch_submit(ctx, entry->data));
+    }
+ }
+ 
+@@ -804,7 +877,8 @@ panfrost_flush_batches_accessing_rsrc(struct panfrost_context *ctx,
+          continue;
+ 
+       perf_debug(ctx, "Flushing user due to: %s", reason);
+-      panfrost_batch_submit(ctx, batch);
++            (pan_blog_kind = "user", pan_blog_reason = reason,
++       panfrost_batch_submit(ctx, batch));
+    }
+ }
+ 
+diff --git a/src/gallium/drivers/panfrost/pan_job.h b/src/gallium/drivers/panfrost/pan_job.h
+index 9560e72..e5a5a08 100644
+--- a/src/gallium/drivers/panfrost/pan_job.h
++++ b/src/gallium/drivers/panfrost/pan_job.h
+@@ -159,6 +159,9 @@ struct panfrost_batch {
+     */
+    uint32_t draw_count;
+ 
++   /* Astro debug (PAN_BATCHLOG): names of the fragment shaders drawn */
++   char blog_fs[96];
++
+    /* Number of compute jobs in the batch. */
+    uint32_t compute_count;
+ 

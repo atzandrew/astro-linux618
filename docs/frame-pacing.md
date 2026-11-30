@@ -236,3 +236,54 @@ cheaper path or treating it as identity would avoid the shader entirely.
   39, max 24.2 ms, same histogram). Open: either KWin's live shaders differ
   from the verbatim test, or the 13-25 ms per-frame jobs are dominated by
   something other than the colour shader. Not pursued further (user).
+
+## Root cause found (2026-11-29): display memory priority starved the GPU
+
+Symptom: start menu (blur on) at half rate, 31.9 ms per frame (2 refreshes in
+46-51 of ~75 intervals); the Cosmo at 16.7 ms. Fixed: 15.9 ms per frame, 96 of
+108 intervals one refresh, p90 16.0 ms (KWin perf log, 8 toggles). User: "super
+smooth"; Firefox video visibly smoother.
+
+**Cause.** RDMA0 raises its request priority at the memory controller
+(pre-ultra, ultra, urgent) while its FIFO fill is below thresholds in
+DISP_RDMA_MEM_GMC_SETTING_0/1/3. Mainline programs them only in RDMA memory
+mode; in direct link (OVL -> RDMA0 -> DSI, our path) the bootloader's values
+stay. LK on the Astro leaves values for the vendor kernel's 2240-unit FIFO
+(16-byte units: pre-ultra 888/923, ultra 817/888, urgent 390/426) while mainline
+MT8192 sets the FIFO to 5 KiB = 320 units. The fill can never reach them, so the
+display held ultra/urgent priority through every 15.9 ms frame transfer and
+GPU memory traffic waited behind it. The Cosmo's LK leaves 64/96, 32/64,
+urgent off (inside the same 320-unit FIFO): no problem there.
+
+**Fix** (kernel/delta/drivers/gpu/drm/mediatek/mtk_disp_rdma.c,
+mtk_disp_rdma_set_gmc, mediatek-drm module d816d169...): thresholds as fixed
+fractions of the configured FIFO, written in every mode: pre-ultra 30/40 %,
+ultra 20/30 %, urgent 10/15 % (MT8192 data, has_urgent; new
+"mediatek,mt8192-disp-rdma" match). 320 units -> 96/128, 64/96, 32/48. No RDMA
+underflow seen.
+
+**How it was found** (tools in the session scratchpad, to be moved into
+tools/frame-pacing/):
+- KWin commit-thread strace: frames missed the deadline because KWin's own
+  render fence was not signalled ~25 ms after render start ("poll fence not
+  ready"); KWin's GL timestamp render times (3 ms) are wrong on panfrost.
+- panfrost job_trace (debug ring in our v7.4-rc5 panfrost module, debugfs
+  dri/1/job_trace): kernel hand-off is not the cost (scheduler ~10 us, IRQ
+  thread ~9 us); KWin's ~23 fragment jobs per frame took 7 ms on some frames
+  and 15-45 ms on others with the same job sequence, at 748 MHz.
+- Mesa PAN_BATCHLOG test build (ref/mesa, experiment KWin only): the slow
+  jobs are full-screen 1080x2340 passes, e.g. a 1-draw wallpaper copy
+  (trivial texture shader) at 0.3 ms or ~15.2 ms, and 0-draw flushes up to
+  16.5 ms.
+- Slow jobs overlapped a panel frame transfer 98 % of their run time,
+  normal jobs 26 %. Test write of the three registers -> full rate.
+
+Ruled out on the way: GPU clock (pinned 748 MHz: same), panfrost 6.19 vs 7.4,
+kernel job scheduling, blur shader cost (blur passes 0.02-0.5 ms each),
+plasmashell.
+
+Also from this session (stay in): mtk_crtc.c `cmd_grid` (command-mode frames
+start on a fixed refresh grid, so KWin's grid does not move by its safety
+margin and queued frames are not held a refresh), commit-tail fix (no 1 s
+vblank timeout at boot), panfrost v7.4-rc5 module (build/panfrost-v7.4-rc5,
+6.18 compat header, transparent-hugepage mount off).

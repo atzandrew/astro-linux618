@@ -279,8 +279,18 @@ static const char *fs =
 	"in vec2 uv; uniform sampler2D tex; uniform float alpha; out vec4 o;\n"
 	"void main() { o = vec4(texture(tex, uv).rgb, alpha); }\n";
 
+static unsigned gfmt_from_env(void)
+{
+	const char *f = getenv("GPUFILL_FMT");
+	if (!f || !strcmp(f, "XR24")) return GBM_FORMAT_XRGB8888;
+	if (!strcmp(f, "AR24")) return GBM_FORMAT_ARGB8888;
+	if (!strcmp(f, "AB24")) return GBM_FORMAT_ABGR8888;
+	if (!strcmp(f, "XB24")) return GBM_FORMAT_XBGR8888;
+	return GBM_FORMAT_XRGB8888;
+}
 int main(int argc, char **argv)
 {
+	unsigned gfmt = gfmt_from_env();
 	int W = argc > 2 ? atoi(argv[1]) : 1080, H = argc > 2 ? atoi(argv[2]) : 2340;
 	int N = argc > 3 ? atoi(argv[3]) : 60;
 	const char *card = argc > 4 ? argv[4] : NULL;
@@ -302,7 +312,7 @@ int main(int argc, char **argv)
 	for (int i = 0; i < n && card; i++) {
 		EGLint id;
 		eglGetConfigAttrib(dpy, cfgs[i], EGL_NATIVE_VISUAL_ID, &id);
-		if (id == GBM_FORMAT_XRGB8888) { cfg = cfgs[i]; break; }
+		if (id == gfmt) { cfg = cfgs[i]; break; }
 	}
 	if (!cfg) cfg = cfgs[0];
 	EGLint ctxa[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_NONE };
@@ -310,7 +320,7 @@ int main(int argc, char **argv)
 	struct gbm_surface *gs = NULL;
 	EGLSurface surf = EGL_NO_SURFACE;
 	if (card) {
-		gs = gbm_surface_create(gbm, W, H, GBM_FORMAT_XRGB8888,
+		gs = gbm_surface_create(gbm, W, H, gfmt,
 					GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
 		if (!gs) { perror("gbm_surface_create"); return 1; }
 		surf = eglCreateWindowSurface(dpy, cfg, (EGLNativeWindowType)gs, NULL);
@@ -443,10 +453,19 @@ int main(int argc, char **argv)
 	glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
 	glEnableVertexAttribArray(0);
+	GLuint svbo;
+	{	/* a panel-like strip: bottom 150 rows, full width */
+		float sy = -1.0f + 2.0f * 150 / H;
+		float strip[] = { -1, -1, 1, -1, -1, sy, 1, sy };
+		glGenBuffers(1, &svbo);
+		glBindBuffer(GL_ARRAY_BUFFER, svbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(strip), strip, GL_STATIC_DRAW);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	}
 	glViewport(0, 0, W, H);
 	const float ident[] = { 1, 0, 0, 1 }, rot90[] = { 0, 1, -1, 0 };
 
-	struct { const char *name; int layers; const float *rot; int dmabuf; int cm; int partial; } t[] = {
+	struct { const char *name; int layers; const float *rot; int dmabuf; int cm; int partial; int blits; int scis; } t[] = {
 		{ "clear only", 0, ident, 0, 0, 0 },
 		{ "1 quad, same orientation", 1, ident, 0, 0, 0 },
 		{ "1 quad, rotated 90", 1, rot90, 0, 0, 0 },
@@ -458,6 +477,9 @@ int main(int argc, char **argv)
 		{ "gamma22 path only: 4 layers", 4, rot90, 1, 3, 0 },
 		{ "KWin colormanagement.glsl: 4 lay", 4, rot90, 1, 4, 0 },
 		{ "4 layers + 20 partial passes", 4, rot90, 1, 0, 20 },
+		{ "4 layers + 2 blur-like reads", 4, rot90, 1, 0, 0, 2, 0 },
+		{ "4 layers + 2 reads, scissored", 4, rot90, 1, 0, 0, 2, 1 },
+		{ "1 layer + 2 blur-like reads", 1, rot90, 1, 0, 0, 2, 0 },
 	};
 	for (unsigned k = 0; k < sizeof(t) / sizeof(t[0]); k++) {
 		glBindTexture(GL_TEXTURE_2D, t[k].dmabuf ? img_tex : src);
@@ -488,6 +510,27 @@ int main(int argc, char **argv)
 					glBindTexture(GL_TEXTURE_2D, pp ? off : img_tex);
 					glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 					glDisable(GL_SCISSOR_TEST);
+				}
+				/*
+				 * Blur/contrast-like: copy a panel strip out of the output
+				 * (glBlitFramebuffer, as KWin's blitFromFramebuffer), then
+				 * draw the strip back into the output (full viewport, strip
+				 * geometry, as KWin; or with a scissor on the strip).
+				 */
+				for (int b = 0; b < t[k].blits; b++) {
+					glBindFramebuffer(GL_READ_FRAMEBUFFER, card ? 0 : fbo);
+					glBindFramebuffer(GL_DRAW_FRAMEBUFFER, offfbo);
+					glBlitFramebuffer(0, 0, W, 150, 0, 0, W, 150, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+					glBindFramebuffer(GL_FRAMEBUFFER, card ? 0 : fbo);
+					glBindTexture(GL_TEXTURE_2D, off);
+					glBindBuffer(GL_ARRAY_BUFFER, svbo);
+					glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+					if (t[k].scis) { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, W, 150); }
+					glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+					glDisable(GL_SCISSOR_TEST);
+					glBindBuffer(GL_ARRAY_BUFFER, vbo);
+					glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+					glBindTexture(GL_TEXTURE_2D, t[k].dmabuf ? img_tex : src);
 				}
 				if (t[k].partial) {
 					glBindFramebuffer(GL_FRAMEBUFFER, card ? 0 : fbo);
