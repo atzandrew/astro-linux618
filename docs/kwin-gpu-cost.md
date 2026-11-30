@@ -225,7 +225,20 @@ Firefox compute (~5.6 ms) -> Firefox draw (~2.5 ms) -> KWin composite
 (~7-9 ms) is about one refresh, so frames miss their slot in bursts.
 Firefox's compute time is the MTK untile of the decoder's MM21 frames:
 without hardware decode (no MTK-tiled buffers) it drops from 5.6 to
-0.12 ms per frame. That is ~10x the +astro2 synthetic test (0.6 ms per
-frame), so the real path untiles more often or more expensively than
-the test. Next: count untiles and shadow-resource creations per frame in
-Firefox (Mesa debug), then fix in Mesa. No Firefox change needed.
+0.12 ms per frame.
+
+Untiles per frame (`PAN_MESA_DEBUG=perf`, one "Flushing writer due to:
+AFBC/AFRC decompressing blit" per pan_resource_modifier_convert): 1120 in
+10 s against 600 frames, 40 dropped = exactly 2 per shown frame (Y and
+UV imported separately). Not repeated sampling. The +astro2 synthetic
+test (0.6 ms) used a 256x256 frame; 1920x1088 is 32x the pixels, so
+~2.8 ms per plane is the untile itself at full size. Each convert of an
+imported (modifier_constant) buffer also allocates a new shadow resource.
+
+The shader (pan_mod_conv_cso.c panfrost_create_mtk_tiled_detile_shader)
+copies 4 bytes per invocation with image load/store as RGBA8_UINT,
+workgroups of 4x16: ~520k invocations for a 1080p Y plane. MM21 tiles
+are 16 bytes wide, so every 16-byte tile row is contiguous in source and
+destination: one invocation per row with a 128-bit global load/store is
+4x fewer invocations and no image path. Expected several times faster;
+~1-1.5 ms per frame would put Firefox's chain well inside 16.7 ms.
