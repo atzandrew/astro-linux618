@@ -5,9 +5,12 @@
 
 #include <linux/clk.h>
 #include <linux/dma-mapping.h>
+#include <linux/hrtimer.h>
 #include <linux/mailbox_controller.h>
+#include <linux/math64.h>
 #include <linux/of.h>
 #include <linux/pm_runtime.h>
+#include <linux/sched.h>
 #include <linux/soc/mediatek/mtk-cmdq.h>
 #include <linux/soc/mediatek/mtk-mmsys.h>
 #include <linux/soc/mediatek/mtk-mutex.h>
@@ -44,7 +47,13 @@ MODULE_PARM_DESC(cmd_debug, "Log command-mode frame triggers and frame-done inte
 
 /*
  * Command mode: send the page-flip event when the frame is triggered instead
- * of when its transfer ends (the vblank count still moves at frame done). The trigger of frame N waits
+ * of when its transfer ends. The vblank is counted and timestamped at the
+ * trigger as well: the panel has no free-running refresh (its TE follows
+ * our frames), so the frame start is the only vblank there is. A count at
+ * frame done gave the event the previous frame's time; when the frame-done
+ * interrupt came after the next trigger (seen 5 us later), or when the link
+ * had been idle, the timestamp lay one refresh or more in the past and KWin
+ * scheduled the following frame a refresh late. The trigger of frame N waits
  * for frame N-1's transfer, so N-1's buffer is free when the event for N is
  * sent, and the compositor can render N+1 during N's ~15.9 ms transfer
  * (1080x2340x24 at 4 x 1050 Mbps). Completing at frame done serialised
@@ -53,6 +62,23 @@ MODULE_PARM_DESC(cmd_debug, "Log command-mode frame triggers and frame-done inte
 static bool cmd_early_flip = true;
 module_param(cmd_early_flip, bool, 0644);
 MODULE_PARM_DESC(cmd_early_flip, "Command mode: send the page-flip event at frame trigger, not at frame done (1 = default)");
+
+/*
+ * Command mode: start frames on a fixed refresh grid (the mode's frame
+ * period from the last frame start), as a video-mode or TE-paced panel
+ * would, instead of at once. KWin commits each frame its safety margin
+ * (~2 ms) before the refresh it targets and keeps one more frame queued for
+ * the refresh after; it rebases its refresh grid on every flip timestamp and
+ * holds a queued frame back a whole refresh if the grid has moved more than
+ * 0.5 ms past it. Triggered at once, every frame started ~2 ms before its
+ * target, so the queued frame always missed: the start menu ran at half rate
+ * (30.1 ms per frame, 2 refreshes per frame in 51 of 72 intervals). A commit
+ * that arrives after its refresh waits for the next one, as on a video-mode
+ * panel; the grid restarts at the first frame after enable.
+ */
+static bool cmd_grid = true;
+module_param(cmd_grid, bool, 0644);
+MODULE_PARM_DESC(cmd_grid, "Command mode: start frames on a fixed refresh grid (1 = default)");
 
 struct mtk_crtc {
 	struct drm_crtc			base;
@@ -63,6 +89,8 @@ struct mtk_crtc {
 	 * CPU before each trigger and the frame-done interrupt ends the flip.
 	 */
 	bool				cmd_mode;
+	/* command mode: start time of the last frame, 0 before the first */
+	ktime_t				cmd_last_start;
 
 	bool				pending_needs_vblank;
 	struct drm_pending_vblank_event	*event;
@@ -591,6 +619,25 @@ static void mtk_crtc_ddp_config(struct drm_crtc *crtc,
 	}
 }
 
+/*
+ * Command mode: the next refresh on the grid (cmd_grid) at or after now,
+ * or now for the first frame or with cmd_grid off.
+ */
+static ktime_t mtk_crtc_cmd_next_start(struct mtk_crtc *mtk_crtc)
+{
+	s64 period = drm_crtc_vblank_crtc(&mtk_crtc->base)->framedur_ns;
+	ktime_t now = ktime_get();
+	s64 since;
+
+	if (!cmd_grid || period <= 0 || !mtk_crtc->cmd_last_start)
+		return now;
+	since = ktime_to_ns(ktime_sub(now, mtk_crtc->cmd_last_start));
+	if (since <= 0)
+		return mtk_crtc->cmd_last_start;
+	return ktime_add_ns(mtk_crtc->cmd_last_start,
+			    div64_u64(since + period - 1, period) * period);
+}
+
 static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
 {
 #if IS_REACHABLE(CONFIG_MTK_CMDQ)
@@ -671,6 +718,8 @@ static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
 #endif
 	if (mtk_crtc->cmd_mode && mtk_crtc->enabled) {
 		struct mtk_ddp_comp *out = mtk_crtc->ddp_comp[mtk_crtc->ddp_comp_nr - 1];
+		/* the refresh this commit is for: chosen before waiting for the link */
+		ktime_t start = mtk_crtc_cmd_next_start(mtk_crtc);
 
 		/* previous frame done, then new config, then one frame */
 		mtk_ddp_comp_wait_idle(out);
@@ -680,12 +729,18 @@ static void mtk_crtc_update_config(struct mtk_crtc *mtk_crtc, bool needs_vblank)
 		mtk_crtc->config_updating = false;
 		spin_unlock_irqrestore(&mtk_crtc->config_lock, flags);
 
+		if (ktime_before(ktime_get(), start)) {
+			set_current_state(TASK_UNINTERRUPTIBLE);
+			schedule_hrtimeout_range(&start, 20 * NSEC_PER_USEC, HRTIMER_MODE_ABS);
+		}
 		mtk_ddp_comp_trigger(out, mtk_crtc->mutex);
+		mtk_crtc->cmd_last_start = cmd_grid ? start : ktime_get();
+		drm_crtc_handle_vblank(crtc);
 		if (cmd_debug)
 			pr_info("mtk_crtc cmd: trigger, needs_vblank %d event %p\n",
 			 mtk_crtc->pending_needs_vblank, mtk_crtc->event);
 		if (cmd_early_flip) {
-			/* event now; the vblank count still moves at frame done */
+			/* event now, with the count and time just taken */
 			spin_lock_irqsave(&mtk_crtc->config_lock, flags);
 			if (mtk_crtc->pending_needs_vblank) {
 				mtk_crtc_finish_page_flip(mtk_crtc);
@@ -712,6 +767,7 @@ static void mtk_crtc_ddp_irq(void *data)
 	struct drm_crtc *crtc = data;
 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
 	struct mtk_drm_private *priv = crtc->dev->dev_private;
+	unsigned long flags;
 
 	/* command mode: config was written before the frame was triggered */
 	if (mtk_crtc->cmd_mode) {
@@ -720,12 +776,17 @@ static void mtk_crtc_ddp_irq(void *data)
 			 mtk_crtc->pending_needs_vblank, mtk_crtc->config_updating,
 			 mtk_crtc->event);
 		/*
-		 * Count the vblank here in both modes: commits without an event
-		 * (drm_atomic_helper_wait_for_vblanks) wait for the count to move
-		 * after their frame. With cmd_early_flip the event went out at
-		 * the trigger, so pending_needs_vblank is already clear.
+		 * The vblank was counted at the trigger; commits wait for flip
+		 * done (mtk_atomic_commit_tail). Without cmd_early_flip the
+		 * event is sent here; with it, it already went out at the
+		 * trigger and pending_needs_vblank is clear.
 		 */
-		mtk_drm_finish_page_flip(mtk_crtc);
+		spin_lock_irqsave(&mtk_crtc->config_lock, flags);
+		if (!mtk_crtc->config_updating && mtk_crtc->pending_needs_vblank) {
+			mtk_crtc_finish_page_flip(mtk_crtc);
+			mtk_crtc->pending_needs_vblank = false;
+		}
+		spin_unlock_irqrestore(&mtk_crtc->config_lock, flags);
 		return;
 	}
 
@@ -877,6 +938,7 @@ static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
 	}
 
 	drm_crtc_vblank_on(crtc);
+	mtk_crtc->cmd_last_start = 0;
 	mtk_crtc->enabled = true;
 }
 
@@ -922,6 +984,11 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
 	mtk_ddp_comp_power_off(comp);
 
 	mtk_crtc->enabled = false;
+}
+
+bool mtk_crtc_is_cmd_mode(struct drm_crtc *crtc)
+{
+	return to_mtk_crtc(crtc)->cmd_mode;
 }
 
 static void mtk_crtc_atomic_begin(struct drm_crtc *crtc,

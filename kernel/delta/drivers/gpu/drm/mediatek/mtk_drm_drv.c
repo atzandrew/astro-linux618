@@ -37,8 +37,37 @@
 #define DRIVER_MAJOR 1
 #define DRIVER_MINOR 0
 
+/*
+ * drm_atomic_helper_commit_tail_rpm, except that a command-mode CRTC is
+ * waited on with flip done: it counts its vblank at the frame trigger,
+ * inside commit_planes, so a vblank count read after that only moves with
+ * the next frame, which may never come.
+ */
+static void mtk_atomic_commit_tail(struct drm_atomic_state *state)
+{
+	struct drm_device *dev = state->dev;
+	struct drm_crtc_state *new_crtc_state;
+	struct drm_crtc *crtc;
+	bool cmd_mode = false;
+	int i;
+
+	drm_atomic_helper_commit_modeset_disables(dev, state);
+	drm_atomic_helper_commit_modeset_enables(dev, state);
+	/* after the enables: the first enable sets up the command mode */
+	for_each_new_crtc_in_state(state, crtc, new_crtc_state, i)
+		cmd_mode |= mtk_crtc_is_cmd_mode(crtc);
+	drm_atomic_helper_commit_planes(dev, state, DRM_PLANE_COMMIT_ACTIVE_ONLY);
+	drm_atomic_helper_fake_vblank(state);
+	drm_atomic_helper_commit_hw_done(state);
+	if (cmd_mode)
+		drm_atomic_helper_wait_for_flip_done(dev, state);
+	else
+		drm_atomic_helper_wait_for_vblanks(dev, state);
+	drm_atomic_helper_cleanup_planes(dev, state);
+}
+
 static const struct drm_mode_config_helper_funcs mtk_drm_mode_config_helpers = {
-	.atomic_commit_tail = drm_atomic_helper_commit_tail_rpm,
+	.atomic_commit_tail = mtk_atomic_commit_tail,
 };
 
 static struct drm_framebuffer *
