@@ -428,6 +428,17 @@ flashed b4 image `d01b6ad7…` byte for byte (also saved as
   green is not a per-plane import; open (Mesa's detile converts the
   imported resource to a linear shadow on first sampling — interaction
   with KWin's per-buffer EGLImage reuse is the leading suspect).
+  **Root cause (2026-11-29):** that reading was wrong. KWin 6.3 splits
+  every NV12 wl_buffer into R8 + GR88 planes (`s_drmConversions`) and
+  samples them with `sampler2D` in its YUV shader; panfrost reported every
+  emulated-modifier import external-only, so KWin created the plane
+  textures on GL_TEXTURE_EXTERNAL_OES, the sampler2D units had nothing
+  bound and read zeros: Y=0, U=V=0 -> dark green. tools/video/mtktile-test
+  reproduces it: `MODE=kwin-ext` FAIL (898486 bad pixels), `MODE=kwin`
+  (2D textures, imported once, new content every frame) PASS. Mesa fix
+  (gemini-debian patches/mesa-panfrost-mtk-tiled-planes-not-external-only
+  -26.1.6.patch, +astro3): only YUV images are external-only; the detile
+  runs at sampler-view creation for any target.
 - On screen, `glupload ! glcolorconvert ! glimagesink` (GPU detile in
   GStreamer, KWin composites RGBA): **user: plays** (small window);
   60 fps, 2 drops / 1200, ~12-14 % CPU.

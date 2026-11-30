@@ -8,6 +8,8 @@
  * mid-pass), and checks every pixel. Run against another Mesa with
  * LD_LIBRARY_PATH.
  *   mtktile-test [ITER [CARD]]   (default 50, /dev/dri/card2)
+ * MODE=kwin: import once, re-bind as GL_TEXTURE_2D, new content each frame
+ * (KWin 6.3's NV12 path), checked every iteration.
  * Build: cc -O2 -o mtktile-test mtktile-test.c $(pkg-config --cflags --libs egl glesv2 gbm libdrm)
  */
 #include <EGL/egl.h>
@@ -15,6 +17,9 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <drm_fourcc.h>
+#ifndef DRM_FORMAT_MOD_MTK_16L_32S_TILE	/* libdrm < 2.4.125 (Debian trixie) */
+#define DRM_FORMAT_MOD_MTK_16L_32S_TILE ((0x0bULL << 56) | 0x1ULL)
+#endif
 #include <gbm.h>
 #include <xf86drm.h>
 #include <fcntl.h>
@@ -37,9 +42,11 @@ static double now(void)
 	return t.tv_sec + t.tv_nsec / 1e9;
 }
 
-static uint8_t ly(int x, int y) { return (x * 7 + y * 13) & 0xff; }
-static uint8_t lu(int x, int y) { return (x * 3 + y * 5 + 40) & 0xff; }
-static uint8_t lv(int x, int y) { return (x * 11 + y + 90) & 0xff; }
+/* frame content; MODE=kwin changes it every iteration (seed) */
+static int seed;
+static uint8_t ly(int x, int y) { return (x * 7 + y * 13 + seed * 29) & 0xff; }
+static uint8_t lu(int x, int y) { return (x * 3 + y * 5 + 40 + seed * 17) & 0xff; }
+static uint8_t lv(int x, int y) { return (x * 11 + y + 90 + seed * 41) & 0xff; }
 
 /* MM21: Y 16x32-byte tiles, UV 16x16-byte tiles (8 UV pairs), row-major */
 static void fill_mm21(uint8_t *p, int pitch)
@@ -125,6 +132,30 @@ int main(int argc, char **argv)
 		if (mods[i] == DRM_FORMAT_MOD_MTK_16L_32S_TILE) ext_only = ext[i];
 	printf("R8 + MTK_16L_32S_TILE: %s\n", ext_only < 0 ? "not advertised" : ext_only ? "external only" : "TEXTURE_2D ok");
 	GLenum target = ext_only == 1 ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D;
+	/*
+	 * MODE=kwin: what KWin 6.3 does with an NV12 wl_buffer: one EGLImage per
+	 * plane (R8, GR88) created once per buffer and re-bound to GL_TEXTURE_2D
+	 * on every commit (its YUV shader samples sampler2D), while the client
+	 * writes new frames into the same buffer. Checks every iteration.
+	 */
+	const char *mode = getenv("MODE");
+	int kwin = mode && !strncmp(mode, "kwin", 4);
+	/*
+	 * MODE=kwin-ext: KWin when Mesa reports the planes external-only: the
+	 * textures are created on GL_TEXTURE_EXTERNAL_OES, its YUV shader still
+	 * samples sampler2D, and updates re-bind to GL_TEXTURE_2D.
+	 */
+	int kwin_ext = mode && !strcmp(mode, "kwin-ext");
+	GLenum tex_target = GL_TEXTURE_2D, upd_target = GL_TEXTURE_2D;
+	if (kwin) {
+		target = GL_TEXTURE_2D;	/* shader: sampler2D */
+		if (kwin_ext)
+			tex_target = GL_TEXTURE_EXTERNAL_OES;
+		printf("MODE=%s: images imported once, texture target %s, sampler2D, new content every frame\n",
+		       mode, kwin_ext ? "EXTERNAL_OES" : "2D");
+	} else {
+		tex_target = upd_target = target;
+	}
 
 	const char *fs_const = "#version 300 es\nprecision highp float; out vec4 o;\nvoid main() { o = vec4(0.25, 0.5, 0.75, 1.0); }\n";
 	char fs_tex[512];
@@ -169,25 +200,33 @@ int main(int argc, char **argv)
 			EGL_DMA_BUF_PLANE0_PITCH_EXT, pitch,
 			EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, (EGLint)(DRM_FORMAT_MOD_MTK_16L_32S_TILE & 0xffffffff),
 			EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT, (EGLint)(DRM_FORMAT_MOD_MTK_16L_32S_TILE >> 32), EGL_NONE };
-		EGLImageKHR iy = ci(dpy, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, ay);
-		EGLImageKHR iuv = ci(dpy, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, auv);
+		static EGLImageKHR iy, iuv;
+		if (kwin && it > 0) {
+			seed = it;
+			fill_mm21(map, pitch);
+		}
+		if (!kwin || it == 0) {
+			iy = ci(dpy, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, ay);
+			iuv = ci(dpy, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, auv);
+		}
 		if (iy == EGL_NO_IMAGE_KHR || iuv == EGL_NO_IMAGE_KHR) { fprintf(stderr, "import 0x%x\n", eglGetError()); return 1; }
-		glBindTexture(target, tex[0]); tex_img(target, iy);
-		glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-		glBindTexture(target, tex[1]); tex_img(target, iuv);
-		glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		GLenum bt = (kwin && it > 0) ? upd_target : tex_target;
+		glBindTexture(tex_target, tex[0]); tex_img(bt, iy);
+		glTexParameteri(tex_target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(tex_target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glBindTexture(tex_target, tex[1]); tex_img(bt, iuv);
+		glTexParameteri(tex_target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(tex_target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 		glViewport(0, 0, 3 * W, H);
 		glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT);
 		glUseProgram(pc); glViewport(0, 0, W, H); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		glUseProgram(pt);
-		glBindTexture(target, tex[0]); glViewport(W, 0, W, H); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-		glBindTexture(target, tex[1]); glViewport(2 * W, 0, W / 2, H / 2); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		glBindTexture(tex_target, tex[0]); glViewport(W, 0, W, H); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		glBindTexture(tex_target, tex[1]); glViewport(2 * W, 0, W / 2, H / 2); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
-		if (it == 0 || it == iters) {
+		if (it == 0 || it == iters || kwin) {
 			glReadPixels(0, 0, 3 * W, H, GL_RGBA, GL_UNSIGNED_BYTE, px);
 			for (int y = 0; y < H; y++)
 				for (int x = 0; x < 3 * W; x++) {
@@ -206,7 +245,9 @@ int main(int argc, char **argv)
 		} else {
 			glFinish();
 		}
-		di(dpy, iy); di(dpy, iuv);
+		if (!kwin || it == iters) {
+			di(dpy, iy); di(dpy, iuv);
+		}
 	}
 	double ms = (now() - t0) * 1000 / iters;
 	printf("%s: %ld bad pixels; %.3f ms per frame (import Y+UV, 3 draws, finish)\n",

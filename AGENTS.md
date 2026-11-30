@@ -148,6 +148,38 @@ patch did not change KWin's frames is open (not pursued). Tracing test
 kernels: KLOCAL=-tr2 KFRAG=kernel/config/trace.config (own module tree);
 tools in `tools/frame-pacing/` (README).
 
+**NEXT SESSION (user, 2026-11-29): display IOMMU, done properly before any
+further app-level video work.** Today the decoder is behind the M4U
+(larb4/5) but the display path is not: OVL/RDMA have no `iommus`, larb0/1
+stay in LK's bypass, scanout only from contiguous CMA buffers, so KWin's
+direct scanout of client buffers fails (`mtk_gem_prime_import_sg_table:
+sg_table is not contiguous`, `swiotlb buffer is full` on 14005000.ovl).
+Plan: (1) read how LK hands over (splash framebuffer read by physical
+address, `ddp path m4u off`) and mainline's options: identity mapping for
+the boot framebuffer (`iommu-addresses` on the reserved region) or taking
+over the pipe before translation; (2) DT: enable larb0/1, re-add OVL/
+OVL_2L/RDMA `iommus`; check mediatek-drm's dma_dev and dumb/GEM allocation
+through the IOMMU; (3) pre-flash checks + flash handoff; (4) verify:
+direct scanout of a fullscreen GPU buffer, no swiotlb/contiguity errors,
+no faults, RDMA thresholds and cmd_grid unchanged. Deferred until then:
+Firefox native compositor test (gfx.webrender.compositor, page
+/var/tmp/vt/drops.html + /var/tmp/drops.sh), KWin painting the hidden
+panel blur behind fullscreen video (~5 ms/frame).
+
+**Video state (2026-11-29 late)**: Mesa +astro3 installed and held
+(gemini-debian out/mesa-astro3; +astro2 + single-plane MTK-tiled imports
+not external-only): KWin zero-copy MM21 video no longer green,
+GStreamer waylandsink VP9 1080p60 6/1492 dropped. No hardware AV1 on
+MT6873 (stock codec list, SCP firmware); `media.av1.enabled=false` in
+/etc/firefox-esr/astro-media.js. VA-API driver installed system-wide
+(/usr/lib/aarch64-linux-gnu/dri/v4l2_request_drv_video.so,
+LIBVA_DRIVER_NAME in /etc/environment.d/90-astro-vaapi.conf). Firefox RDD
+sandbox still blocks /dev/media (Mozilla 2080696 unconfirmed); user does
+not want a custom Firefox: "YouTube (hardware video)" launcher
+(~/.local/bin/youtube-hw, own profile, sandbox off in that instance only).
+Panel at 60 Hz (htotal 1234). Decoder max 2048x1088 (SCP firmware
+4K-disabled bit).
+
 **KWin half rate FIXED (2026-11-29, `docs/frame-pacing.md` "Root cause
 found")**: RDMA0 memory-priority thresholds left by LK exceeded our 5 KiB
 FIFO, so the display held ultra priority through every frame transfer and
