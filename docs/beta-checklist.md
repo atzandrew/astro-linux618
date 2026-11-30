@@ -29,9 +29,9 @@ adapted to the Astro. Ticked = works on the Astro today (2026-11-29).
 **Sound and video**
 - [x] The speaker plays sound
 - [ ] Headphones play sound
-- [x] A YouTube video plays smoothly in Firefox (YouTube launcher, hardware
-      decode; with YouTube's Ambient mode off; an occasional short hitch
-      at 1080p60 full screen)
+- [ ] A YouTube video plays smoothly in Firefox (Firefox's media sandbox
+      blocks hardware decode; smooth 1080p60 so far only with the sandbox
+      off, which is a test setup, not shipped)
 
 **Sleep and battery**
 - [ ] Closing the slide or the power key puts the Astro to sleep, and it

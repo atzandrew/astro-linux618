@@ -27,18 +27,16 @@ device (`docs/flashing.md`). Progress towards Beta 1:
 - Touchscreen, keyboard, Esc on the power key
 - Wi-Fi (2.4 and 5 GHz), Bluetooth (pairing)
 - Speaker (stereo) and earpiece
-- Hardware video decode (H.264, VP8, VP9 up to 1080p), also in Firefox
-  through VA-API; 1080p60 full screen plays smoothly
+- Hardware video decode (H.264, VP8, VP9 up to 1080p) through GStreamer;
+  1080p60 full screen plays smoothly
 - Battery level, charging from a computer's USB port
 - CPU frequency scaling, thermal limits, power off and restart
 - USB device mode on the right port
 
 **Known issues**
-- Firefox can only use hardware video decode with its media sandbox
-  switched off (the "YouTube (hardware video)" launcher does this).
-- YouTube's **Ambient mode** (player settings, gear icon) halves the frame
-  rate of full-screen video on this GPU: switch it off. With it off, 60 fps
-  video plays smoothly, with an occasional short hitch.
+- Recommended: switch off YouTube's Ambient mode (player settings, gear
+  icon). It redraws a blurred copy of the video every frame, which this
+  GPU cannot keep up with at 60 fps.
 - Video decode needs a patched secure firmware (`tee_a`), made from your
   own stock dump by `tools/tee-devapc/` (`docs/video-chromebook.md`).
 - The charger stops at 4.35 V (stock: 4.40 V).
@@ -48,6 +46,7 @@ device (`docs/flashing.md`). Progress towards Beta 1:
 - Sleep, volume keys, slide sensor, keyboard backlight levels, RTC
 - Headphones, microphones, Bluetooth audio
 - Left USB-C port, USB host mode, USB-C PD, microSD
+- Hardware video decode in Firefox (its media sandbox blocks the decoder)
 - Video encoding; AV1 (the SoC has no AV1 decoder)
 - Modem, GPS, cameras, HDMI out, NFC, fingerprint reader, LEDs, vibration
 
