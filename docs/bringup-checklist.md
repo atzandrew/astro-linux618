@@ -64,7 +64,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 | ✅ | Console Fn layer | kernel default keymap | — | Planet US layout = gemini-debian `cosmo(us)`; UK variant possible | — |
 | 🔶 | Keyboard backlight | GPIO28 (vendor PWM0 at 100 %) | yes (`gpio-leds`) | on/off only; used for boot codes | later |
 | ✅ | Panel (DSI) | SH8802B AMOLED 1080×2340, **command mode**, 4 lanes | new (`panel-shenghe-sh8802b`, stock tables) | Stages 0–5: stock screen-on/off, DCS brightness, default at boot; 60 Hz mode (HFP 80) since frames start on the mode's period (docs/display-stock.md, frame-pacing.md) | **6** |
-| 🔶 | Display pipeline | OVL/RDMA/DSI (mt8192), IOMMU, mmsys, SCPSYS domains | fix (cmd-mode DSI/CRTC, early flip, mt6873 DSI + mipi-tx, mutex DSI0, routing) | works at full rate: RDMA memory-priority thresholds set from the FIFO size (LK's starved the GPU), command-mode frames on a fixed grid (`cmd_grid`); display still without IOMMU (CMA, physical; no direct scanout of app buffers); the M4U itself is up for the video decoder (I1). **Next: display IOMMU** | **6** |
+| ✅ | Display pipeline | OVL/RDMA/DSI (mt8192), IOMMU, mmsys, SCPSYS domains | fix (cmd-mode DSI/CRTC, early flip, mt6873 DSI + mipi-tx, mutex DSI0, routing, resume every IOMMU component) | works at full rate: RDMA memory-priority thresholds set from the FIFO size (LK's starved the GPU), command-mode frames on a fixed grid (`cmd_grid`); **on the M4U since DI1 (2026-11-30)**: OVL0/OVL_2L0/RDMA0 through larb0/1, client buffers import without contiguity errors; `cma=256M` still on the cmdline (trim later) | **6** |
 | ✅ | Touch | GT9897 `@5d` (i2c0) | yes (`goodix-berlin` + gt9897 id) | VTP 2.6 V (stock), `touchscreen-inverted-x` (docs/touch-stock.md) | 7 |
 | ⬜ | HDMI out | LT8912B `@48` (i2c6), det GPIO98; SiI9022 also listed | yes (`lontium-lt8912b`) | needs DSI | later |
 | ⬜ | Notification LEDs | red/green/blue (`mediatek,red` …) | check (MT6359 ISINK?) | | later |
@@ -107,8 +107,8 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 Later: HDMI, LEDs, vibrator, NFC, cameras, video encoder.
 
 Done out of order since: display (6), GPU (8), Wi-Fi/BT and audio
-speaker (9), cpufreq/thermal (5), video decode. **Next (user,
-2026-11-29): display IOMMU**, then the small DT items of step 3.
+speaker (9), cpufreq/thermal (5), video decode. Display IOMMU
+done 2026-11-30 (DI1). Next: the small DT items of step 3.
 Image builder: panfrost v7.4, the display module fixes, Mesa +astro3, the
 VA-API driver and the Firefox settings are test installs on the device;
 gemini-debian still has to carry them (and add Firefox, Thunderbird,

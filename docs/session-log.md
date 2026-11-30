@@ -1640,3 +1640,21 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   MMU_EN = 1; no `sg_table is not contiguous`; 1080p60 clip full screen,
   dropped frames vs #30; blank/unblank twice; video decode works;
   0xa12 = 0x21e0. Wrong picture: power-key reset, back to #30's image.
+
+## 2026-11-30 — Display DI1 result: PASS
+
+- Flashed boot-di1.img `58847af0…` from Dragon; boots 6.18.58-astro-di1
+  to SDDM/Plasma, picture normal.
+- larb0 NONSEC_CON ports 1-3 and larb1 ports 0/2 = 0x1 (MMU_EN), port 0
+  of larb0 (POSTMASK) 0; iommu group 0 = 14005000.ovl, 14006000.ovl,
+  14007000.rdma (decoder in group 1). No M4U faults. 0 `sg_table is not
+  contiguous` (13 on #30). 0xa12 = 0x21e0.
+- Decode VP8/H.264/VP9 150/150 frame-exact vs software each.
+- DPMS off/on twice (kscreen-doctor): larb1 runtime-suspended while off,
+  active with MMU_EN = 1 after on; panel power mode 0x9c each time;
+  picture normal, UI smooth, no artifacts.
+- 60 fps YouTube in Firefox full screen: about half the frames dropped,
+  as on #30. Not the display IOMMU; cause open.
+- Side note: reading every regmap's `registers` in debugfs hung the board
+  (gated clock-controller maps; stuck in SDDM, power-key reset). Read
+  only `10026000.pwrap/registers` for 0xa12.

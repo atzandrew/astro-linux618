@@ -36,8 +36,8 @@ device (`docs/flashing.md`). Progress towards Beta 1:
 **Known issues**
 - Firefox can only use hardware video decode with its media sandbox
   switched off (the "YouTube (hardware video)" launcher does this).
-- 1080p60 video drops frames in full screen: the display is not on the
-  IOMMU yet (next).
+- 60 fps video in Firefox shows about half its frames in full screen
+  (cause open; the display IOMMU did not change it).
 - Video decode needs a patched secure firmware (`tee_a`), made from your
   own stock dump by `tools/tee-devapc/` (`docs/video-chromebook.md`).
 - The charger stops at 4.35 V (stock: 4.40 V).

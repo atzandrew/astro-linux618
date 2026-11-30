@@ -148,23 +148,19 @@ patch did not change KWin's frames is open (not pursued). Tracing test
 kernels: KLOCAL=-tr2 KFRAG=kernel/config/trace.config (own module tree);
 tools in `tools/frame-pacing/` (README).
 
-**NEXT SESSION (user, 2026-11-29): display IOMMU, done properly before any
-further app-level video work.** Today the decoder is behind the M4U
-(larb4/5) but the display path is not: OVL/RDMA have no `iommus`, larb0/1
-stay in LK's bypass, scanout only from contiguous CMA buffers, so KWin's
-direct scanout of client buffers fails (`mtk_gem_prime_import_sg_table:
-sg_table is not contiguous`, `swiotlb buffer is full` on 14005000.ovl).
-Plan: (1) read how LK hands over (splash framebuffer read by physical
-address, `ddp path m4u off`) and mainline's options: identity mapping for
-the boot framebuffer (`iommu-addresses` on the reserved region) or taking
-over the pipe before translation; (2) DT: enable larb0/1, re-add OVL/
-OVL_2L/RDMA `iommus`; check mediatek-drm's dma_dev and dumb/GEM allocation
-through the IOMMU; (3) pre-flash checks + flash handoff; (4) verify:
-direct scanout of a fullscreen GPU buffer, no swiotlb/contiguity errors,
-no faults, RDMA thresholds and cmd_grid unchanged. Deferred until then:
-Firefox native compositor test (gfx.webrender.compositor, page
-/var/tmp/vt/drops.html + /var/tmp/drops.sh), KWin painting the hidden
-panel blur behind fullscreen video (~5 ms/frame).
+**Display IOMMU DI1 PASS (2026-11-30)**: OVL0, OVL_2L0 and RDMA0 behind
+the M4U (larb0/1, MMU_EN read back), boot-di1.img `58847af0…`, release
+6.18.58-astro-di1. mtk_crtc now runtime-resumes every IOMMU component
+(OVL_2L0 on larb1 was never resumed). Handover needs no identity map:
+command mode reads memory only on a trigger and hw_init turns every
+layer off first. No `sg_table is not contiguous`, no faults, picture and
+blank/unblank normal, decode frame-exact, 0xa12 0x21e0. 60 fps video in
+Firefox full screen still drops about half its frames (unchanged, so not
+the IOMMU). Still to try for that: Firefox native compositor
+(gfx.webrender.compositor, page /var/tmp/vt/drops.html +
+/var/tmp/drops.sh), KWin painting the hidden panel blur behind
+fullscreen video (~5 ms/frame); whether KWin direct-scans the video is
+not yet checked.
 
 **Video state (2026-11-29 late)**: Mesa +astro3 installed and held
 (gemini-debian out/mesa-astro3; +astro2 + single-plane MTK-tiled imports
