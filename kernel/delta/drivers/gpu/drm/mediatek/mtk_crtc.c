@@ -914,6 +914,45 @@ void mtk_crtc_async_update(struct drm_crtc *crtc, struct drm_plane *plane,
 	mtk_crtc_update_config(mtk_crtc, false);
 }
 
+/*
+ * Runtime-resume the components behind the IOMMU other than the first one
+ * (which is powered by mtk_ddp_comp_power_on below). Their device link to
+ * their SMI larb then resumes the larb, which sets MMU_EN on their ports
+ * before hw_init and the first frame. Without this, a component on another
+ * larb than the first one (MT8192/MT6873: OVL_2L0 on larb1, OVL0 on larb0)
+ * would read IOVAs as physical addresses.
+ */
+static void mtk_crtc_iommu_comps_put(struct mtk_crtc *mtk_crtc, int n)
+{
+	int i;
+
+	for (i = n - 1; i >= 1; i--) {
+		struct mtk_ddp_comp *comp = mtk_crtc->ddp_comp[i];
+
+		if (comp->dev && device_iommu_mapped(comp->dev))
+			pm_runtime_put(comp->dev);
+	}
+}
+
+static int mtk_crtc_iommu_comps_get(struct mtk_crtc *mtk_crtc)
+{
+	int i, ret;
+
+	for (i = 1; i < mtk_crtc->ddp_comp_nr; i++) {
+		struct mtk_ddp_comp *comp = mtk_crtc->ddp_comp[i];
+
+		if (!comp->dev || !device_iommu_mapped(comp->dev))
+			continue;
+		ret = pm_runtime_resume_and_get(comp->dev);
+		if (ret < 0) {
+			DRM_DEV_ERROR(comp->dev, "Failed to resume: %d\n", ret);
+			mtk_crtc_iommu_comps_put(mtk_crtc, i);
+			return ret;
+		}
+	}
+	return 0;
+}
+
 static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
 				   struct drm_atomic_state *state)
 {
@@ -929,10 +968,17 @@ static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
 		return;
 	}
 
+	ret = mtk_crtc_iommu_comps_get(mtk_crtc);
+	if (ret) {
+		mtk_ddp_comp_power_off(comp);
+		return;
+	}
+
 	mtk_crtc_update_output(crtc, state);
 
 	ret = mtk_crtc_ddp_hw_init(mtk_crtc);
 	if (ret) {
+		mtk_crtc_iommu_comps_put(mtk_crtc, mtk_crtc->ddp_comp_nr);
 		mtk_ddp_comp_power_off(comp);
 		return;
 	}
@@ -981,6 +1027,7 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
 
 	drm_crtc_vblank_off(crtc);
 	mtk_crtc_ddp_hw_fini(mtk_crtc);
+	mtk_crtc_iommu_comps_put(mtk_crtc, mtk_crtc->ddp_comp_nr);
 	mtk_ddp_comp_power_off(comp);
 
 	mtk_crtc->enabled = false;

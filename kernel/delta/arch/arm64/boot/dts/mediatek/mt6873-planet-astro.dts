@@ -737,9 +737,8 @@
 /*
  * Display Stage 3 (docs/display-stock.md): mediatek-drm on the main path
  * OVL0 -> OVL_2L0 -> RDMA0 -> COLOR0 -> CCORR -> AAL0 -> GAMMA -> POSTMASK0
- * -> DITHER0 -> DSI0 -> SH8802B (command mode). No IOMMU yet: the bootloader
- * runs the path with M4U off, so the OVL/RDMA "iommus" are dropped and
- * buffers come from CMA (larbs stay in the bootloader's bypass state).
+ * -> DITHER0 -> DSI0 -> SH8802B (command mode). Since display IOMMU DI1 the
+ * path runs behind the M4U (see the larb0/larb1 comment below).
  * mediatek-drm, the PHY and the panel are modules, not loaded at boot
  * (gemini-debian astro: /etc/modprobe.d blacklist) until the stage is
  * proven. MT6873 compatibles first: stock-Android PHY sequence and D-PHY
@@ -826,14 +825,20 @@
 };
 
 /*
- * Video I1: M4U + SMI common for the decoder only. The display keeps no
- * `iommus` (larb0/1 stay disabled, their ports stay at LK's MMU_EN = 0,
- * i.e. bypass). mtk_iommu skips disabled larbs in `mediatek,larbs`, so
- * only larb4/5 bind. Nothing is written at probe: the M4U global setup
- * (mtk_iommu_hw_init) and page table happen at the decoder's first
- * attach, SMI_BUS_SEL (0x1414, stock Android's value) at SMI common's
- * first resume. Clocks (CLK_MM_SMI_*) are also held by the DISP domain.
- * Modules, blacklisted at boot, loaded by hand before the decoder.
+ * M4U + SMI common (video I1, display DI1). mtk_iommu skips disabled larbs
+ * in `mediatek,larbs`; enabled: larb0/1 (display) and larb4/5 (decoder).
+ * Nothing is written at probe: the M4U global setup (mtk_iommu_hw_init)
+ * and page table happen at the first attach, SMI_BUS_SEL (0x1414, stock
+ * Android's value) at SMI common's first resume. Clocks (CLK_MM_SMI_*)
+ * are also held by the DISP domain.
+ *
+ * Display DI1: OVL0, OVL_2L0 and RDMA0 keep the mt8192.dtsi `iommus`
+ * (ports equal to stock's mt6873-larb-port.h). LK runs the path with
+ * MMU_EN = 0; a larb sets MMU_EN on its display ports when it resumes
+ * with the display (mtk_crtc resumes every IOMMU component before
+ * hw_init). Command mode reads memory only on a frame trigger, and
+ * hw_init turns every layer off before the first one, so no LK physical
+ * address is ever read through the M4U.
  */
 &smi_common {
 	status = "okay";
@@ -845,12 +850,10 @@
 
 &ovl0 {
 	status = "okay";
-	/delete-property/ iommus;
 };
 
 &ovl_2l0 {
 	status = "okay";
-	/delete-property/ iommus;
 };
 
 &ovl_2l2 {
@@ -859,7 +862,6 @@
 
 &rdma0 {
 	status = "okay";
-	/delete-property/ iommus;
 };
 
 &rdma4 {
@@ -923,12 +925,13 @@
 	status = "disabled";
 };
 
+/* Display DI1: larb0 (OVL0, RDMA0) and larb1 (OVL_2L0) */
 &larb0 {
-	status = "disabled";
+	status = "okay";
 };
 
 &larb1 {
-	status = "disabled";
+	status = "okay";
 };
 
 &larb2 {

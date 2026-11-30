@@ -26,9 +26,8 @@ BOOT_PART_SIZE=$((0x2800000))
 #    Astro value).
 #  - console=tty0 again so the framebuffer is the preferred console.
 #  - *_ignore_unused: keep LK's display clocks, power and rails on.
-#  - cma=256M: mediatek-drm runs without the IOMMU (display Stage 3), so
-#    every buffer is physically contiguous from CMA (default 32 MiB: ~3
-#    framebuffers of 1080x2340).
+#  - cma=256M: kept from display Stage 3 (no IOMMU, every buffer from
+#    CMA). Since DI1 the display is behind the M4U; trim later.
 #  - fbcon=rotate:1: the panel is portrait (1080x2340); with the slider
 #    open the console is upright at rotate 1 (user, 2026-11-25) and fills
 #    146x33 with TER16x32.
@@ -457,9 +456,10 @@ if grep -q 'status = "okay";' <<<"$VDEC_NODE"; then
 	# Video I1 (docs/video-chromebook.md): decoder behind the M4U.
 	grep -q 'iommus = ' <<<"$VDEC_NODE" || refuse "decoder without iommus (I1: M4U required)"
 fi
-# Video I1: M4U + SMI common + exactly larb4/larb5, only as modules with
-# the audited (unmodified v6.18.58) mtk_iommu.c / mtk-smi.c; no other
-# enabled node may point at the M4U (display stays physical).
+# Video I1 + display DI1: M4U + SMI common + exactly larb0/1 (display)
+# and larb4/5 (decoder), only as modules with the audited (unmodified
+# v6.18.58) mtk_iommu.c / mtk-smi.c; enabled M4U users exactly the decoder
+# and the display path OVL0, OVL_2L0, RDMA0.
 M4U_NODE="$(awk '/^\t\tm4u@1401d000 \{$/{f=1} f{print} f&&/^\t\t};$/{exit}' <<<"$DTS_TEXT")"
 SMI_NODE="$(awk '/^\t\tsmi@14002000 \{$/{f=1} f{print} f&&/^\t\t};$/{exit}' <<<"$DTS_TEXT")"
 LARBS_ON="$(awk '/^\t\tlarb@[0-9a-f]+ \{$/{f=1; n=$1} f&&/status = "okay";/{print n} f&&/^\t\t};$/{f=0}' <<<"$DTS_TEXT" | sort | tr '\n' ' ')"
@@ -470,9 +470,11 @@ if grep -q 'status = "okay";' <<<"$M4U_NODE"; then
 		&& [[ "$(sha256sum < "$ROOT/build/src/drivers/memory/mtk-smi.c" | cut -d' ' -f1)" == "$SMI_SHA" ]] \
 		|| refuse "mtk_iommu.c / mtk-smi.c is not the audited source"
 	grep -q 'status = "okay";' <<<"$SMI_NODE" || refuse "M4U without SMI common"
-	[[ "$LARBS_ON" == "larb@1600d000 larb@1602e000 " ]] || refuse "enabled larbs are not exactly larb5/larb4: $LARBS_ON"
-	IOMMU_USERS="$(awk '/^\t\t[a-z][^ ]*@[0-9a-f]+ \{$/{f=1; n=$1; ok=1; io=0} f&&/^\t\t\t?status = "disabled";/{ok=0} f&&/iommus = /{io=1} f&&/^\t\t};$/{if (ok && io) print n; f=0}' <<<"$DTS_TEXT" | tr '\n' ' ')"
-	[[ "$IOMMU_USERS" == "video-codec@16000000 " ]] || refuse "enabled M4U users are not exactly the decoder: $IOMMU_USERS"
+	[[ "$LARBS_ON" == "larb@14003000 larb@14004000 larb@1600d000 larb@1602e000 " ]] \
+		|| refuse "enabled larbs are not exactly larb0/1/4/5: $LARBS_ON"
+	IOMMU_USERS="$(awk '/^\t\t[a-z][^ ]*@[0-9a-f]+ \{$/{f=1; n=$1; ok=1; io=0} f&&/^\t\t\t?status = "disabled";/{ok=0} f&&/iommus = /{io=1} f&&/^\t\t};$/{if (ok && io) print n; f=0}' <<<"$DTS_TEXT" | sort | tr '\n' ' ')"
+	[[ "$IOMMU_USERS" == "ovl@14005000 ovl@14006000 rdma@14007000 video-codec@16000000 " ]] \
+		|| refuse "enabled M4U users are not exactly the decoder + OVL0/OVL_2L0/RDMA0: $IOMMU_USERS"
 else
 	grep -q 'status = "okay";' <<<"$SMI_NODE" && refuse "SMI common enabled without the M4U"
 	[[ -z "$LARBS_ON" ]] || refuse "SMI larb enabled without the M4U: $LARBS_ON"
