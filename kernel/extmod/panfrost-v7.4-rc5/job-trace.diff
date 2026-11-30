@@ -1,0 +1,199 @@
+--- panfrost_job.c.orig	2026-11-29 20:02:53.342425204 -0800
++++ panfrost_job.c	2026-11-29 20:02:53.364562496 -0800
+@@ -1,7 +1,9 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
+ /* Copyright 2019 Collabora ltd. */
++#include <linux/debugfs.h>
+ #include <linux/delay.h>
++#include <linux/seq_file.h>
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
+ #include <linux/iopoll.h>
+@@ -28,6 +30,67 @@
+ #define JOB_TIMEOUT_MS 500
+ 
+ #define job_write(dev, reg, data) writel(data, dev->iomem + (reg))
++
++/*
++ * job_trace (debug, off by default): per-job timestamps in a ring read
++ * through debugfs "job_trace" (reading clears it). For each finished job:
++ * slot, submitter tgid, push (ioctl), last dependency signalled, run_job
++ * (scheduler worker), hardware submit, last job interrupt, done (IRQ
++ * thread), all ktime_get() ns. Not printk: the serial console would
++ * distort the timings.
++ */
++static bool job_trace;
++module_param(job_trace, bool, 0644);
++MODULE_PARM_DESC(job_trace, "Record per-job timestamps for debugfs job_trace (debug)");
++
++struct panfrost_trace_ent {
++	s64 push, dep, run, hw, irq, done;
++	pid_t tgid;
++	u8 js;
++};
++
++#define PANFROST_TRACE_LEN 16384
++static struct panfrost_trace_ent *panfrost_trace;
++static unsigned int panfrost_trace_head, panfrost_trace_count;
++static DEFINE_SPINLOCK(panfrost_trace_lock);
++static ktime_t panfrost_trace_hardirq;
++
++static s64 panfrost_trace_last_dep(struct panfrost_job *job)
++{
++	struct dma_fence *f;
++	unsigned long index;
++	s64 last = 0;
++
++	xa_for_each(&job->base.dependencies, index, f) {
++		if (test_bit(DMA_FENCE_FLAG_TIMESTAMP_BIT, &f->flags) &&
++		    ktime_to_ns(f->timestamp) > last)
++			last = ktime_to_ns(f->timestamp);
++	}
++	return last;
++}
++
++static void panfrost_trace_record(struct panfrost_job *job, int js)
++{
++	struct panfrost_trace_ent *e;
++	unsigned long flags;
++
++	if (!job_trace || !panfrost_trace || !job->tr_push)
++		return;
++	spin_lock_irqsave(&panfrost_trace_lock, flags);
++	e = &panfrost_trace[panfrost_trace_head];
++	panfrost_trace_head = (panfrost_trace_head + 1) % PANFROST_TRACE_LEN;
++	if (panfrost_trace_count < PANFROST_TRACE_LEN)
++		panfrost_trace_count++;
++	e->push = ktime_to_ns(job->tr_push);
++	e->dep = panfrost_trace_last_dep(job);
++	e->run = ktime_to_ns(job->tr_run);
++	e->hw = ktime_to_ns(job->tr_hw);
++	e->irq = ktime_to_ns(panfrost_trace_hardirq);
++	e->done = ktime_get_ns();
++	e->tgid = job->tr_tgid;
++	e->js = js;
++	spin_unlock_irqrestore(&panfrost_trace_lock, flags);
++}
+ #define job_read(dev, reg) readl(dev->iomem + (reg))
+ 
+ const char * const panfrost_engine_names[] = {
+@@ -267,6 +330,7 @@
+ 			job->start_cycles = panfrost_cycle_counter_read(pfdev);
+ 		}
+ 
++		job->tr_hw = ktime_get();
+ 		job_write(pfdev, JS_COMMAND_NEXT(js), JS_COMMAND_START);
+ 		dev_dbg(pfdev->base.dev,
+ 			"JS: Submitting atom %p to js[%d][%d] with head=0x%llx AS %d",
+@@ -337,6 +401,10 @@
+ 
+ 	kref_get(&job->refcount); /* put by scheduler job completion */
+ 
++	if (job_trace) {
++		job->tr_push = ktime_get();
++		job->tr_tgid = current->tgid;
++	}
+ 	drm_sched_entity_push_job(&job->base);
+ 
+ 	mutex_unlock(&pfdev->sched_lock);
+@@ -403,6 +471,7 @@
+ 	struct dma_fence *fence = NULL;
+ 	int ret;
+ 
++	job->tr_run = ktime_get();
+ 	if (job->ctx->destroyed)
+ 		return ERR_PTR(-ECANCELED);
+ 
+@@ -514,6 +583,7 @@
+ 	job->jc = 0;
+ 	panfrost_mmu_as_put(pfdev, job->mmu);
+ 	panfrost_devfreq_record_idle(&pfdev->pfdevfreq);
++	panfrost_trace_record(job, panfrost_job_get_slot(job));
+ 
+ 	dma_fence_signal_locked(job->done_fence);
+ 	pm_runtime_put_autosuspend(pfdev->base.dev);
+@@ -844,6 +914,7 @@
+ 	if (!status)
+ 		return IRQ_NONE;
+ 
++	panfrost_trace_hardirq = ktime_get();
+ 	job_write(pfdev, JOB_INT_MASK, 0);
+ 	return IRQ_WAKE_THREAD;
+ }
+@@ -874,6 +945,9 @@
+ 		return -ENOMEM;
+ 	pfdev->js = js;
+ 
++	panfrost_trace = devm_kcalloc(pfdev->base.dev, PANFROST_TRACE_LEN,
++				      sizeof(*panfrost_trace), GFP_KERNEL);
++
+ 	INIT_WORK(&pfdev->reset.work, panfrost_reset_work);
+ 	spin_lock_init(&js->job_lock);
+ 	mutex_init(&pfdev->sched_lock);
+@@ -1231,8 +1305,52 @@
+ 	{ "sched_ctxs", show_each_file, 0, show_file_jm_ctxs },
+ };
+ 
++static int panfrost_trace_show(struct seq_file *m, void *unused)
++{
++	unsigned int i, n, start;
++	unsigned long flags;
++	struct panfrost_trace_ent *copy;
++
++	copy = kvmalloc_array(PANFROST_TRACE_LEN, sizeof(*copy), GFP_KERNEL);
++	if (!copy || !panfrost_trace) {
++		kvfree(copy);
++		return -ENOMEM;
++	}
++	spin_lock_irqsave(&panfrost_trace_lock, flags);
++	n = panfrost_trace_count;
++	start = (panfrost_trace_head + PANFROST_TRACE_LEN - n) % PANFROST_TRACE_LEN;
++	for (i = 0; i < n; i++)
++		copy[i] = panfrost_trace[(start + i) % PANFROST_TRACE_LEN];
++	panfrost_trace_count = 0;
++	spin_unlock_irqrestore(&panfrost_trace_lock, flags);
++
++	seq_puts(m, "js tgid push dep run hw irq done\n");
++	for (i = 0; i < n; i++)
++		seq_printf(m, "%u %d %lld %lld %lld %lld %lld %lld\n", copy[i].js,
++			   copy[i].tgid, copy[i].push, copy[i].dep, copy[i].run,
++			   copy[i].hw, copy[i].irq, copy[i].done);
++	kvfree(copy);
++	return 0;
++}
++
++static int panfrost_trace_open(struct inode *inode, struct file *file)
++{
++	return single_open_size(file, panfrost_trace_show, NULL,
++				PANFROST_TRACE_LEN * 128);
++}
++
++static const struct file_operations panfrost_trace_fops = {
++	.owner = THIS_MODULE,
++	.open = panfrost_trace_open,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
+ void panfrost_sched_debugfs_init(struct drm_minor *minor)
+ {
++	debugfs_create_file("job_trace", 0400, minor->debugfs_root, NULL,
++			    &panfrost_trace_fops);
+ 	drm_debugfs_create_files(panfrost_sched_debugfs_list,
+ 				 ARRAY_SIZE(panfrost_sched_debugfs_list),
+ 				 minor->debugfs_root, minor);
+--- panfrost_job.h.orig	2026-11-29 20:02:53.343425203 -0800
++++ panfrost_job.h	2026-11-29 20:02:53.364157372 -0800
+@@ -38,6 +38,10 @@
+ 	bool is_profiled;
+ 	ktime_t start_time;
+ 	u64 start_cycles;
++
++	/* job_trace (debug): push, run_job, hw submit times, submitter */
++	ktime_t tr_push, tr_run, tr_hw;
++	pid_t tr_tgid;
+ };
+ 
+ struct panfrost_js_ctx {
