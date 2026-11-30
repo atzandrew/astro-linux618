@@ -6,7 +6,8 @@ Written 2026-11-25 (end of day 1) from the stock DTB and `dtbo` overlay
 (`backup/`, decompiled), the vendor 4.14 BSP (`astro-kernel`), live stock
 values (`docs/p0-findings.md`) and the bring-up so far
 (`docs/session-log.md`); rows refreshed 2026-11-26 (desktop, display,
-GPU, thermal, PMIC, video decode). Format and many lessons from
+GPU, thermal, PMIC, video decode) and 2026-11-29 (display rate, GPU,
+video in Firefox, Bluetooth pairing). Format and many lessons from
 `cosmo-linux618/docs/bringup-checklist.md`; the Cosmo row named in Notes
 is the closest done equivalent.
 
@@ -62,8 +63,8 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 | ✅ | Keyboard | AW9523 `@5b` (i2c8 at +0x100) | port (Cosmo driver) | keymap = stock; repeat 500 ms | — |
 | ✅ | Console Fn layer | kernel default keymap | — | Planet US layout = gemini-debian `cosmo(us)`; UK variant possible | — |
 | 🔶 | Keyboard backlight | GPIO28 (vendor PWM0 at 100 %) | yes (`gpio-leds`) | on/off only; used for boot codes | later |
-| ✅ | Panel (DSI) | SH8802B AMOLED 1080×2340, **command mode**, 4 lanes | new (`panel-shenghe-sh8802b`, stock tables) | Stages 0–5: stock screen-on/off, DCS brightness, default at boot, 63 Hz mode (docs/display-stock.md, frame-pacing.md) | **6** |
-| 🔶 | Display pipeline | OVL/RDMA/DSI (mt8192), IOMMU, mmsys, SCPSYS domains | fix (cmd-mode DSI/CRTC, early flip, mt6873 DSI + mipi-tx, mutex DSI0, routing) | works; display still without IOMMU (CMA, physical); the M4U itself is up for the video decoder (I1) | **6** |
+| ✅ | Panel (DSI) | SH8802B AMOLED 1080×2340, **command mode**, 4 lanes | new (`panel-shenghe-sh8802b`, stock tables) | Stages 0–5: stock screen-on/off, DCS brightness, default at boot; 60 Hz mode (HFP 80) since frames start on the mode's period (docs/display-stock.md, frame-pacing.md) | **6** |
+| 🔶 | Display pipeline | OVL/RDMA/DSI (mt8192), IOMMU, mmsys, SCPSYS domains | fix (cmd-mode DSI/CRTC, early flip, mt6873 DSI + mipi-tx, mutex DSI0, routing) | works at full rate: RDMA memory-priority thresholds set from the FIFO size (LK's starved the GPU), command-mode frames on a fixed grid (`cmd_grid`); display still without IOMMU (CMA, physical; no direct scanout of app buffers); the M4U itself is up for the video decoder (I1). **Next: display IOMMU** | **6** |
 | ✅ | Touch | GT9897 `@5d` (i2c0) | yes (`goodix-berlin` + gt9897 id) | VTP 2.6 V (stock), `touchscreen-inverted-x` (docs/touch-stock.md) | 7 |
 | ⬜ | HDMI out | LT8912B `@48` (i2c6), det GPIO98; SiI9022 also listed | yes (`lontium-lt8912b`) | needs DSI | later |
 | ⬜ | Notification LEDs | red/green/blue (`mediatek,red` …) | check (MT6359 ISINK?) | | later |
@@ -73,8 +74,8 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 
 | | Block | Part / location | Mainline | Notes | Order |
 |---|---|---|---|---|---|
-| ✅ | GPU | Mali-G57 MC5 (Valhall JM), 4 cores (stock mask) | yes (panfrost, `mt8192-mali`) | stock 22-point OPP table 358–748 MHz, devfreq, thermal throttling; vgpu not off at idle (sync_state) (docs/gpu-stock.md) | 8 |
-| 🔶 | Video decode/encode | VDEC LAT+CORE, VENC; SCP | yes (mt8192 + ChromeOS scp.img) | **decode ✅** H.264/VP8/VP9 ≤ 2048×1088, bit-exact, behind the M4U; needs the patched `tee_a` DEVAPC table (docs/video-chromebook.md); encoder later; KWin zero-copy display open | later |
+| ✅ | GPU | Mali-G57 MC5 (Valhall JM), 4 cores (stock mask) | yes (panfrost, `mt8192-mali`) | stock 22-point OPP table 358–748 MHz, devfreq, thermal throttling; vgpu not off at idle (sync_state) (docs/gpu-stock.md); panfrost from v7.4-rc5 as a module (test install, `kernel/extmod/`); Mesa 26.1.6 + Astro patches (gemini-debian) | 8 |
+| 🔶 | Video decode/encode | VDEC LAT+CORE, VENC; SCP | yes (mt8192 + ChromeOS scp.img) | **decode ✅** H.264/VP8/VP9 ≤ 2048×1088, bit-exact, behind the M4U; needs the patched `tee_a` DEVAPC table (docs/video-chromebook.md); no AV1 hardware on MT6873; VA-API (libva-v4l2-request + PicNum fix) for Firefox; KWin zero-copy MM21 fixed in Mesa (+astro3); stock Firefox's RDD sandbox blocks /dev/media (launcher with it off); encoder later | later |
 | ⬜ | Front camera | GC5035 (sub) | port (Cosmo) | Cosmo: front camera row | later |
 | ⬜ | Rear cameras | IMX586 main, + EEPROM/AF (i2c2/i2c4) | new | | — |
 
@@ -82,7 +83,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 
 | | Block | Part / location | Mainline | Notes | Order |
 |---|---|---|---|---|---|
-| 🔶 | Wi-Fi / BT / GPS | CONSYS 6873 (CONNAC2X2, A-die MT6635) | port: zinwa-q25-linux gen4m + WMT, Cosmo launcher | **Wi-Fi ✅** (2.4 + 5 GHz, at boot via gemini-debian astro-wifi); **BT ✅** (hci_stp, BR/EDR + LE scans, unit address; pairing/A2DP to test); GPS to do (`docs/wifi-stock.md`) | 9 |
+| 🔶 | Wi-Fi / BT / GPS | CONSYS 6873 (CONNAC2X2, A-die MT6635) | port: zinwa-q25-linux gen4m + WMT, Cosmo launcher | **Wi-Fi ✅** (2.4 + 5 GHz, at boot via gemini-debian astro-wifi); **BT ✅** (hci_stp, BR/EDR + LE scans, unit address; DualSense paired over BR/EDR, reconnects by itself; A2DP to test); GPS to do (`docs/wifi-stock.md`) | 9 |
 | 🔶 | Audio | MT8192 AFE + MT6359 codec, GPIO30 analog amp | yes + deltas | speaker (stereo) + earpiece PASS on boot-a1 #29; UCM profile, stock 300 Hz HPF + measured speaker EQ (gemini-debian) (`docs/audio-stock.md`); next mics, headphones, ACCDET, BT audio | 9 |
 | ⬜ | NFC | `nfc@28` (i2c3) | check | | later |
 | ⬜ | Fingerprint | cdfinger FPS1098 (SPI) | new | | — |
@@ -103,4 +104,12 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 7. Touch, second USB-C port and host mode.
 8. GPU (panfrost), suspend.
 9. Wi-Fi/BT, audio.
-Later: HDMI, LEDs, vibrator, NFC, cameras, video codecs.
+Later: HDMI, LEDs, vibrator, NFC, cameras, video encoder.
+
+Done out of order since: display (6), GPU (8), Wi-Fi/BT and audio
+speaker (9), cpufreq/thermal (5), video decode. **Next (user,
+2026-11-29): display IOMMU**, then the small DT items of step 3.
+Image builder: panfrost v7.4, the display module fixes, Mesa +astro3, the
+VA-API driver and the Firefox settings are test installs on the device;
+gemini-debian still has to carry them (and add Firefox, Thunderbird,
+LibreOffice, Discover and games to the Astro image).
