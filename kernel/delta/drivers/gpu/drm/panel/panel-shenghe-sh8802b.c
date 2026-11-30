@@ -439,21 +439,22 @@ static int sh8802b_disable(struct drm_panel *panel)
 static const struct drm_display_mode sh8802b_mode = {
 	/*
 	 * The clock gives the stock link rate, 1050 Mbps/lane (vendor pll_clk
-	 * 525 MHz): 175000 kHz * 24 bpp / 4 lanes. Command mode: the panel's
-	 * panel refreshes when a frame arrives (TE follows our frames), so the
-	 * refresh is the frame transfer time; back to back, trigger to trigger,
-	 * 15.94 ms (docs/frame-pacing.md). The DSI sends no porches, so they
-	 * only describe the mode: vendor HSA 10, HBP 64, VFP 12, VSA 2, VBP 10
-	 * and HFP 26 (vendor 59) so that the mode's refresh is the real one,
-	 * 175000 kHz / (1180 x 2364) = 62.74 Hz (the vendor's 59 gave 61.03 Hz,
-	 * and compositors scheduled for the wrong period; 63.00 Hz was the
-	 * transfer time without the trigger gap, a little short).
+	 * 525 MHz): 175000 kHz * 24 bpp / 4 lanes. Command mode: the panel
+	 * refreshes when a frame arrives (TE follows our frames); a frame takes
+	 * 15.94 ms to send, trigger to trigger (docs/frame-pacing.md), so the
+	 * panel can run at up to 62.74 Hz. mtk_crtc (cmd_grid) starts frames
+	 * on this mode's period, so the mode sets the refresh: 60 Hz like the
+	 * vendor (vrefresh 60), 175000 kHz / (1234 x 2364) = 59.99 Hz, 0.73 ms
+	 * of slack per frame. At 62.74 Hz, 30/60 fps video repeated a frame
+	 * about 2.7 times a second. The DSI sends no porches, so they only
+	 * describe the mode: vendor HSA 10, HBP 64, VFP 12, VSA 2, VBP 10, and
+	 * HFP 80 (vendor 59) for the 60 Hz period.
 	 */
 	.clock = 175000,
 	.hdisplay = 1080,
-	.hsync_start = 1080 + 26,
-	.hsync_end = 1080 + 26 + 10,
-	.htotal = 1080 + 26 + 10 + 64,
+	.hsync_start = 1080 + 80,
+	.hsync_end = 1080 + 80 + 10,
+	.htotal = 1080 + 80 + 10 + 64,
 	.vdisplay = 2340,
 	.vsync_start = 2340 + 12,
 	.vsync_end = 2340 + 12 + 2,
