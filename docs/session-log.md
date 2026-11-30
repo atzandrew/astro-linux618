@@ -1604,3 +1604,39 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   playback via glimagesink (user: plays). waylandsink → KWin shows green
   (open). gemini-debian package lists updated (uncommitted). AGENTS.md
   status + next session plan (VA-API driver for Firefox) written.
+
+## 2026-11-30 — Display DI1 (display on the M4U) — PRE-FLASH CHECK
+
+- Panel guard: `PANEL_SHA` was still the 63 Hz file after a76a5a4 (mode
+  HFP 80, 60 Hz; timing only, init/off/brightness unchanged). Accepted
+  by the user as audited: `d0d8fdd3…`.
+- Research (stock BSP a79860700, mainline v6.18.58): display ports equal
+  in stock `mt6873-larb-port.h` and mainline `mt8192-larb-port.h`
+  (L0 OVL_RDMA0_HDR 1, OVL_RDMA0 2, DISP_RDMA0 3; L1 OVL_2L_RDMA0_HDR 0,
+  OVL_2L_RDMA0 2). larb0/1 OSTD in mainline = stock `smi_conf.h`
+  init_pair. Stock's larb WRR / CMD_THRT_CON 0x370256 / SW_FLAG are not
+  written by mainline mt8192 (LK's values stay). mtk_iommu has no
+  `iommu-addresses` support (no identity map of LK's buffer); not
+  needed: command mode reads memory only on a trigger, and hw_init turns
+  every OVL layer off before the first one.
+- Gap found: mtk_crtc runtime-resumes only ddp_comp[0] (OVL0, larb0).
+  OVL_2L0 (larb1) was never resumed, so larb1 would never set MMU_EN.
+  Fix: resume every component with `device_iommu_mapped()` before
+  hw_init, put them on disable (0070c6c).
+- Changes: DT larb0/1 okay, `iommus` kept on OVL0/OVL_2L0/RDMA0;
+  build-boot-img guard: larbs exactly 0/1/4/5, M4U users exactly decoder
+  + OVL0/OVL_2L0/RDMA0 (passes). gemini-debian 3670435: no LK-path
+  fallback when OVL/RDMA have `iommus` (installed on the device).
+  No change to panel, DSI writes, PMIC, watchdog or kernel config.
+- Image: boot-di1.img `58847af0eefb5e57b7eb6b77860643d229a56658babda175ec7a8e9d1de8eea0`,
+  release 6.18.58-astro-di1 (KLOCAL; #30's tree stays the way back).
+  Modules installed in /lib/modules/6.18.58-astro-di1 (depmod; all 65
+  loaded modules present).
+- Before (#30, live): larb0 NONSEC_CON ports 0-3 and larb1 ports 0/2 =
+  0 (MMU_EN off); 13 `sg_table is not contiguous` this boot; no M4U
+  faults.
+- Pass (fixed in advance): Plasma with a normal picture, no M4U
+  translation faults in dmesg; larb0 ports 1-3 and larb1 ports 0/2
+  MMU_EN = 1; no `sg_table is not contiguous`; 1080p60 clip full screen,
+  dropped frames vs #30; blank/unblank twice; video decode works;
+  0xa12 = 0x21e0. Wrong picture: power-key reset, back to #30's image.

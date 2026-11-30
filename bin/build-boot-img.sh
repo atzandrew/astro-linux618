@@ -87,7 +87,7 @@ GOODIX_CORE_SHA=aa897b60353dce96be21273f841debde6fa4536f964e5006d6991153860413ff
 # Thermal T-S1: audited LVTS delta (MT6873 vendor sequence).
 LVTS_SHA=de9e97ac7450d4edccd0af06010a67c9ae9df5679b4cf1dab815ea8ab83572fd
 # Display Stage 3: audited SH8802B panel driver (stock init/off/brightness only).
-PANEL_SHA=63780c0ef6443beb5b0d8c25f00a24dd603486b2b69162a01a0735ae6318d97d  # frame pacing (2026-11-26): mode HFP 59 -> 21 only (63.00 Hz, porches not sent in command mode)
+PANEL_SHA=d0d8fdd34e649fdeedee4c737e168482cfd032d7a33c2df362e559342170506b  # a76a5a4 (2026-11-29): mode HFP 80, 60 Hz (timing only; init/off/brightness unchanged)
 SCP_SHA=2b29e1a7c0c3de1a72bc9b0935b401146090c40b089600c0d3154691ef3e66e4  # video V1: unmodified v6.18.58
 IOMMU_SHA=1b12302bcec88f332447ca9f1e8920e1d37e40da358a5496beb856ff7649dd9e  # video I1: unmodified v6.18.58
 SMI_SHA=d4d051520e02d4da0381ec46e9ab3d123f3e947f4477e0f3520bda01719c2cf7  # video I1: unmodified v6.18.58
