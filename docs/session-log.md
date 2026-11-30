@@ -1675,3 +1675,13 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   compute 5.6 -> 2.7 ms per frame; drops 7-7.6 %, mostly short bursts;
   smoother with a few hitches left. Details: docs/kwin-gpu-cost.md
   "Mesa +astro4". Device: +astro4 installed and held (8 packages).
+
+## 2026-11-30 — YouTube half rate = Ambient mode; AFBC A/B
+
+- YouTube ~50 % drops traced to Ambient mode (full-screen blurred canvas
+  redrawn every frame; WebRender surface-promotion log + Gecko profile).
+  Off: Firefox 2.6 / KWin 6.8 ms per frame, smooth. AFBC on for Firefox:
+  -25 % Firefox fragment with Ambient on, still drops; no change with it
+  off; session noafbc unchanged. SSH-started Firefox had AFBC on (no
+  session env). Details: docs/kwin-gpu-cost.md "YouTube at half rate".
+  Test prefs removed from the youtube-hw profile.

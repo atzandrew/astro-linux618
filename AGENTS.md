@@ -162,6 +162,13 @@ the IOMMU). Still to try for that: Firefox native compositor
 fullscreen video (~5 ms/frame); whether KWin direct-scans the video is
 not yet checked.
 
+**Video (2026-11-30, end of session)**: YouTube smooth with Ambient mode
+off (it doubled Firefox and KWin GPU work; docs/kwin-gpu-cost.md "YouTube
+at half rate"). Open: occasional burst drops (27-40 in one second, most
+seconds none) on the drop page; AFBC session-wide (noafbc since
+frame-pacing: plasmashell job explosion) as a possible later goal.
+Firefox over SSH lacks the session's PAN_MESA_DEBUG=noafbc.
+
 **Video state (2026-11-30)**: Mesa **+astro4** installed and held (untile by 16-byte rows, docs/kwin-gpu-cost.md); before it +astro3
 (gemini-debian out/mesa-astro3; +astro2 + single-plane MTK-tiled imports
 not external-only): KWin zero-copy MM21 video no longer green,

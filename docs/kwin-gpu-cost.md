@@ -269,3 +269,43 @@ per frame (Firefox vertex-tiler), Firefox fragment 2.66, KWin fragment
 over 98 s (+astro3 long run C: 8 %). 39 of 98 seconds had no drop; most
 of the loss is a few bursts of 27-40 drops in one second. Visibly
 smoother, a few hitches left. Next: what stalls in the bursts.
+
+## YouTube at half rate: Ambient mode (2026-11-30, +astro4)
+
+YouTube in the youtube-hw launcher dropped ~50 % while the drop page ran
+near full rate. Hardware decode was active (130 decoder IRQs/s, MM21
+1920x1088), so the loss is after decode. Per-client GPU (gpusample.sh):
+Firefox ~11 ms and KWin ~11 ms fragment per frame (drop page: 2.7 /
+6.8). Not the Stats overlay or player controls (same with both hidden).
+
+- Wayland log (WAYLAND_DEBUG=client): Firefox is native Wayland, window
+  opaque (1170x540 logical = 2340x1080), a new 2340x1080 dmabuf per
+  frame, damage only the video rect (210,0 1920x1080); no video
+  subsurface (WebRender compositor off). ~44 frames/s handed to KWin.
+- Gecko profiler (MOZ_PROFILER_STARTUP + MOZ_PROFILER_SHUTDOWN, quit with
+  Ctrl+Q): WebRender in the parent process; full-screen window 32.6
+  composites/s, intervals bimodal ~16 ms / ~40 ms; 9 picture-cache tiles
+  invalidated per frame (the page is re-rasterised, not just the video).
+- `gfx.webrender.debug.surface-promotion-logging`: full-screen RGB Image
+  prims at (0,0)-(2340,1080) and (-750,-540)-(3090,1620) "waiting for all
+  YuvImage prims to be considered for promotion": YouTube's Ambient mode
+  canvas (blurred, enlarged copy of the video, redrawn every frame).
+- Ambient mode off (YouTube settings gear): Firefox 2.6 ms, KWin 6.8 ms
+  per frame, same as the drop page; visibly smooth. **Fix: Ambient mode
+  off** (YouTube remembers it per profile).
+
+AFBC (one variable, Ambient mode on, both launched over SSH):
+
+| | noafbc | AFBC |
+|---|---|---|
+| Firefox fragment | 601 ms/s | 448 ms/s (-25 %) |
+| KWin fragment | 599 ms/s | 616 ms/s |
+
+AFBC helps the blur passes but the pair still needs >1 s of fragment
+time per second; still drops. With Ambient mode off AFBC makes no
+difference (Firefox 2.6 ms either way). Session default stays noafbc.
+
+Note: Firefox started over SSH does not inherit the Plasma session's
+`PAN_MESA_DEBUG=noafbc` (/etc/xdg/plasma-workspace/env/astro.sh). All
+drop-page runs above (A-D, +astro4) and the Wayland-log / profiler runs
+ran with AFBC on; the menu-launched YouTube with noafbc.
