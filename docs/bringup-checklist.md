@@ -75,7 +75,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 | | Block | Part / location | Mainline | Notes | Order |
 |---|---|---|---|---|---|
 | ✅ | GPU | Mali-G57 MC5 (Valhall JM), 4 cores (stock mask) | yes (panfrost, `mt8192-mali`) | stock 22-point OPP table 358–748 MHz, devfreq, thermal throttling; vgpu not off at idle (sync_state) (docs/gpu-stock.md); panfrost from v7.4-rc5 as a module (test install, `kernel/extmod/`); Mesa 26.1.6 + Astro patches (gemini-debian) | 8 |
-| 🔶 | Video decode/encode | VDEC LAT+CORE, VENC; SCP | yes (mt8192 + ChromeOS scp.img) | **decode ✅** H.264/VP8/VP9 ≤ 2048×1088, bit-exact, behind the M4U; needs the patched `tee_a` DEVAPC table (docs/video-chromebook.md); no AV1 hardware on MT6873; VA-API (libva-v4l2-request + PicNum fix) for Firefox; KWin zero-copy MM21 fixed in Mesa (+astro3); stock Firefox's RDD sandbox blocks /dev/media (launcher with it off); encoder later | later |
+| 🔶 | Video decode/encode | VDEC LAT+CORE, VENC; SCP | yes (mt8192 + ChromeOS scp.img) | **decode ✅** H.264/VP8/VP9 ≤ 2048×1088, bit-exact, behind the M4U; needs the patched `tee_a` DEVAPC table (docs/video-chromebook.md); no AV1 hardware on MT6873; VA-API (libva-v4l2-request + PicNum fix) for Firefox; KWin zero-copy MM21 fixed in Mesa (+astro3); untile by 16-byte rows (+astro4, 5.8 -> 3.4 ms per 1080p frame); 1080p60 full screen smooth in Firefox with YouTube's Ambient mode off (docs/kwin-gpu-cost.md); stock Firefox's RDD sandbox blocks /dev/media (launcher with it off); encoder later | later |
 | ⬜ | Front camera | GC5035 (sub) | port (Cosmo) | Cosmo: front camera row | later |
 | ⬜ | Rear cameras | IMX586 main, + EEPROM/AF (i2c2/i2c4) | new | | — |
 
@@ -109,7 +109,7 @@ Later: HDMI, LEDs, vibrator, NFC, cameras, video encoder.
 Done out of order since: display (6), GPU (8), Wi-Fi/BT and audio
 speaker (9), cpufreq/thermal (5), video decode. Display IOMMU
 done 2026-11-30 (DI1). Next: the small DT items of step 3.
-Image builder: panfrost v7.4, the display module fixes, Mesa +astro3, the
+Image builder: panfrost v7.4, the display module fixes, Mesa +astro4, the
 VA-API driver and the Firefox settings are test installs on the device;
 gemini-debian still has to carry them (and add Firefox, Thunderbird,
 LibreOffice, Discover and games to the Astro image).

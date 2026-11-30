@@ -22,13 +22,13 @@ device (`docs/flashing.md`). Progress towards Beta 1:
 
 **Working**
 - Boot through the stock bootloader, all 8 CPUs, UFS storage
-- Display (60 Hz), GPU (panfrost, Mesa 26.1 with Astro patches), Plasma
-  Wayland, SDDM login
+- Display (60 Hz, behind the IOMMU), GPU (panfrost, Mesa 26.1 with Astro
+  patches), Plasma Wayland, SDDM login
 - Touchscreen, keyboard, Esc on the power key
 - Wi-Fi (2.4 and 5 GHz), Bluetooth (pairing)
 - Speaker (stereo) and earpiece
 - Hardware video decode (H.264, VP8, VP9 up to 1080p), also in Firefox
-  through VA-API
+  through VA-API; 1080p60 full screen plays smoothly
 - Battery level, charging from a computer's USB port
 - CPU frequency scaling, thermal limits, power off and restart
 - USB device mode on the right port
@@ -36,8 +36,9 @@ device (`docs/flashing.md`). Progress towards Beta 1:
 **Known issues**
 - Firefox can only use hardware video decode with its media sandbox
   switched off (the "YouTube (hardware video)" launcher does this).
-- 60 fps video in Firefox shows about half its frames in full screen
-  (cause open; the display IOMMU did not change it).
+- YouTube's **Ambient mode** (player settings, gear icon) halves the frame
+  rate of full-screen video on this GPU: switch it off. With it off, 60 fps
+  video plays smoothly, with an occasional short hitch.
 - Video decode needs a patched secure firmware (`tee_a`), made from your
   own stock dump by `tools/tee-devapc/` (`docs/video-chromebook.md`).
 - The charger stops at 4.35 V (stock: 4.40 V).
