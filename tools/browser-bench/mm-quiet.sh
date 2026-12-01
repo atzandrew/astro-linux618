@@ -1,6 +1,7 @@
 #!/bin/sh
 # mm-quiet.sh — MotionMark 1.3 in Firefox without touching the page while it
-# runs. Watchdog = Firefox's panfrost GPU time (fdinfo, passive): under
+# runs. Watchdog = Firefox's panfrost GPU time (fdinfo, passive; needs
+# .../gpu/profiling = 1 (root), else it reads 0 and kills a healthy run): under
 # 1 ms/s for 3 checks of 20 s -> stall, Firefox closed. Page polled only
 # after 330 s. Run inside kde-inhibit so the session does not lock.
 cd /var/tmp
