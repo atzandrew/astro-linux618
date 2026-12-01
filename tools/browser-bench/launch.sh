@@ -1,0 +1,15 @@
+#!/bin/sh
+# launch.sh ff|cr — start a browser in the running Plasma session with a
+# fresh profile and its remote-control port (Marionette 2828 / CDP 9222).
+# Environment copied from plasmashell (Wayland, D-Bus, PAN_MESA_DEBUG).
+set -e
+P=$(pgrep -u "$(id -u)" -x plasmashell | head -1)
+eval "$(tr '\0' '\n' < /proc/$P/environ | grep -E '^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|PAN_MESA_DEBUG|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP|DISPLAY|XAUTHORITY)=' | sed 's/^/export /; s/=\(.*\)$/="\1"/')"
+[ -n "$PMD" ] && export PAN_MESA_DEBUG="$PMD"
+D=/var/tmp/bb-profile-$1; rm -rf "$D"; mkdir -p "$D"
+# FFPREFS="name=value;name=value" -> user.js (Firefox only)
+echo "$FFPREFS" | tr ";" "\n" | grep = | sed "s/^\([^=]*\)=\(.*\)$/user_pref(\"\1\", \2);/" > "$D/user.js"
+case $1 in
+ff) exec firefox-esr --marionette -remote-allow-system-access --no-remote --profile "$D" about:blank ;;
+cr) exec chromium --remote-debugging-port=9222 --user-data-dir="$D" --no-first-run --no-default-browser-check about:blank ;;
+esac

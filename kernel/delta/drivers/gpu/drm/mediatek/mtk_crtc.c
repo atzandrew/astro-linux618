@@ -778,11 +778,18 @@ static void mtk_crtc_ddp_irq(void *data)
 		/*
 		 * The vblank was counted at the trigger; commits wait for flip
 		 * done (mtk_atomic_commit_tail). Without cmd_early_flip the
-		 * event is sent here; with it, it already went out at the
-		 * trigger and pending_needs_vblank is clear.
+		 * event is sent here. With it, only the trigger sends it: this
+		 * interrupt is frame N-1's, and mtk_crtc_update_config() for
+		 * frame N polls the same transfer-done status, so it can clear
+		 * config_updating before we take the lock. Sending here then
+		 * completed N's flip before N was triggered, with N-1's
+		 * timestamp (152 of 173 flips; a repeated timestamp whenever
+		 * the trigger won the race, which Firefox's Wayland vsync
+		 * drops as a redundant frame callback).
 		 */
 		spin_lock_irqsave(&mtk_crtc->config_lock, flags);
-		if (!mtk_crtc->config_updating && mtk_crtc->pending_needs_vblank) {
+		if (!cmd_early_flip && !mtk_crtc->config_updating &&
+		    mtk_crtc->pending_needs_vblank) {
 			mtk_crtc_finish_page_flip(mtk_crtc);
 			mtk_crtc->pending_needs_vblank = false;
 		}

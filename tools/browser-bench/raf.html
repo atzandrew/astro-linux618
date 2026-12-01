@@ -1,0 +1,16 @@
+<!DOCTYPE html><title>raf</title>
+<style>body{margin:0;background:#000}#b{position:absolute;width:40px;height:40px;background:#444;top:100px}</style>
+<div id=b></div><script>
+// rAF pacing: move one small box per frame for 10 s; window.res = interval stats
+const iv = []; let last = 0, t0 = 0;
+function f(t) {
+  if (!t0) t0 = t; if (last) iv.push(t - last); last = t;
+  document.getElementById('b').style.left = ((t - t0) / 10 % 800) + 'px';
+  if (t - t0 < 10000) requestAnimationFrame(f); else {
+    const s = iv.slice().sort((a, b) => a - b), q = p => s[Math.floor(p * (s.length - 1))].toFixed(1);
+    window.res = `${iv.length} frames / ${((t - t0) / 1000).toFixed(1)} s = ${(1000 * iv.length / (t - t0)).toFixed(1)} fps; ` +
+      `interval p10 ${q(.1)} p50 ${q(.5)} p90 ${q(.9)} max ${q(1)} ms; >20 ms: ${iv.filter(x => x > 20).length}`;
+  }
+}
+requestAnimationFrame(f);
+</script>
