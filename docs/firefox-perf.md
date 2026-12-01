@@ -159,3 +159,35 @@ markers + strace / proc sampling / perf of the Renderer thread),
 pmiss.py (marker timeline around missed frames), pattern.html +
 shot-pattern.sh (upload correctness), launch.sh MESA=/dir/usr (test Mesa for
 the test browser only).
+
+## Finding 4: Firefox's Wayland vsync drops frames (2026-12-01)
+
+The misses left after Finding 3 (short renders, a content tick missing for a
+vsync the parent saw) come from Firefox's Wayland vsync source
+(widget/gtk/WaylandVsyncSource.cpp, same on Firefox main): frame callbacks
+are handled on the **parent main thread**, and a callback repeating the
+previous timestamp is dropped as redundant. In the misses the parent main
+thread was busy 31 ms on average (normal frames 1.8 ms): major GC (87 ms +
+47 ms slice), chrome ESM imports; the rest had an idle main thread (repeated
+callback times: KWin sends one when it composites without a new buffer).
+
+`widget.wayland.vsync.enabled=false` (Firefox's own SoftwareVsyncSource, on
+its own thread), Images c=1, 6 runs each, fresh instances alternating:
+
+| | Wayland vsync (default) | software vsync |
+|---|---|---|
+| missed frames / run | 42 76 55 30 59 46 | 2 1 2 1 3 1 |
+| fps | 52-57 | 59.6-59.9 |
+
+MotionMark 1.3 (mm-quiet.sh, Mesa +astro4): **150.63** (Multiply 120,
+Canvas Arcs 335, Leaves 189, Paths 2146, Canvas Lines 18, Images 93,
+Design 48, Suits 202); was 13.6-26.5. Chromium 331 (Images 29, Suits 17).
+
+Minimized window (hidden-cost.sh, KWin script minimize): no GPU work in
+either mode, same CPU, so software vsync costs nothing extra when hidden.
+(Both modes keep ~1 core busy for a minimized animating page: separate,
+open.)
+
+Upstream fix is Firefox's: deliver Wayland vsync off the main thread and
+do not drop callbacks with a repeated timestamp. Local option: set the pref
+system-wide (astro-webrender.js); pending the user's decision.
