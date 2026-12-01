@@ -221,3 +221,17 @@ Design 53, Suits 277). Chromium 156: 331. Firefox ESR 153 this morning: 13.8.
 
 WebRender on Firefox main still applies the "Mali" workarounds to Panfrost
 (gl.rs `starts_with("Mali")`), and WaylandVsyncSource is unchanged.
+
+## Switch to Mozilla's Firefox (2026-12-01)
+
+The Astro now runs Mozilla's Firefox (161.0~build1 from packages.mozilla.org,
+pinned, as the Cosmo) instead of Debian's firefox-esr (removed; it diverted
+/usr/bin/firefox). Prefs: /usr/lib/firefox/defaults/pref/astro-webrender.js
+and astro-media.js (gemini-debian overlay-astro). The user's ESR profile
+(5dt8jvhp.default-esr) is the default for the new install (profiles.ini /
+installs.ini edited after one headless run; backups *.bak-2026-12-01 in
+~/.config/mozilla/firefox), opened by 161 with history intact.
+youtube-hw launcher now runs /usr/bin/firefox (icon `firefox`).
+Hardware decode on 161: RDD sandbox on -> libva finds no decoder (bug
+2080696 still open), software decode; sandbox off (youtube-hw) -> VP9 1080p60
+on /dev/video0, 130 decoder IRQs/s, 3 dropped in 13 s.
