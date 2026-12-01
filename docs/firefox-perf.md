@@ -192,3 +192,32 @@ Upstream fix is Firefox's: deliver Wayland vsync off the main thread and
 do not drop callbacks with a repeated timestamp. Set system-wide on the Astro
 (gemini-debian overlay-astro/etc/firefox-esr/astro-webrender.js, 2026-12-01):
 fresh profile reads it, Images c=1 1/644 missed, 59.9 fps.
+
+## Finding 5: 2D canvas, and Firefox 161 (2026-12-01)
+
+Canvas Lines (Mesa +astro5, software vsync, ESR 153) still missed 37-47
+frames per run at complexity 1: the CanvasRenderer picks up content's
+canvas commands late (rAF end -> CanvasTranslator p50 8.5 ms, after the next
+vsync in 21 % of normal and 61 % of missed frames). `gfx.canvas.accelerated
+.async-present=false`: no change; `gfx.canvas.accelerated=false`: 1-2 missed,
+but CPU canvas (MotionMark 225: Canvas Lines 677, Paths 2241 -> 1261).
+
+Mozilla's Firefox 161.0 (official aarch64 tarball, PGO/LTO, run from
+/var/tmp/ff161 via launch.sh FFBIN=; its main process is `firefox-bin`, and
+Marionette needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1), Mesa +astro5:
+
+| | ESR 153 + prefs | 161 defaults | 161 + prefs |
+|---|---|---|---|
+| Images c=1 missed / run | 1-3 | 18, 25 | 8, 1 |
+| Canvas Lines c=1 missed | 35-43 | 13, 2 | 0, 0 |
+| Canvas Lines c=1000 fps | 43.9-44.5 | 59.3 | 60.0 (0 missed) |
+| rotating text n=10 fps | 59.5 | 45.8 | 58.8 |
+
+(prefs = draw-calls-for-texture-copy, wayland vsync off.) Firefox 161
+fixes the canvas path (throughput and handoff); software vsync still matters.
+MotionMark 1.3, 161 + prefs + Mesa +astro5: **305.51** (Multiply 177,
+Canvas Arcs 402, Leaves 206, Paths 1958, Canvas Lines 1659, Images 108,
+Design 53, Suits 277). Chromium 156: 331. Firefox ESR 153 this morning: 13.8.
+
+WebRender on Firefox main still applies the "Mali" workarounds to Panfrost
+(gl.rs `starts_with("Mali")`), and WaylandVsyncSource is unchanged.

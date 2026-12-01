@@ -4,7 +4,7 @@
 # 1 ms/s for 3 checks of 20 s -> stall, Firefox closed. Page polled only
 # after 330 s. Run inside kde-inhibit so the session does not lock.
 cd /var/tmp
-gt() { for f in /proc/$(pgrep -x firefox-esr | head -1)/fdinfo/*; do grep -s "^drm-engine-fragment" "$f"; done | awk '{if ($2>m) m=$2} END{print m+0}'; }
+gt() { for f in /proc/$(pgrep -x firefox-esr -o; pgrep -x firefox-bin -o)/fdinfo/*; do grep -s "^drm-engine-fragment" "$f"; done | awk '{if ($2>m) m=$2} END{print m+0}'; }
 python3 drive.py ff nav "https://browserbench.org/MotionMark1.3/" >/dev/null; sleep 8
 python3 drive.py ff eval "(benchmarkController.startBenchmark(), 1)" >/dev/null
 t=0; low=0; prev=$(gt)
