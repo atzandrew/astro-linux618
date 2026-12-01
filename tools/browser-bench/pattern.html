@@ -1,0 +1,13 @@
+<!DOCTYPE html><title>pattern</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<canvas id=c></canvas><script>
+// Deterministic upload test: every pixel encodes its own position
+// (R = x & 255, G = (x >> 8) * 16 + (y & 15), B = y & 255), drawn with
+// putImageData at device resolution; a texel shift shows as a pixel diff.
+const c = document.getElementById('c'), W = Math.floor(innerWidth * devicePixelRatio), H = Math.floor(innerHeight * devicePixelRatio);
+c.width = W; c.height = H; c.style.width = (W / devicePixelRatio) + 'px'; c.style.height = (H / devicePixelRatio) + 'px';
+const g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data;
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x);
+  d[i] = x & 255; d[i + 1] = ((x >> 8) * 16 + (y & 15)) & 255; d[i + 2] = y & 255; d[i + 3] = 255; }
+g.putImageData(im, 0, 0); window.res = W + 'x' + H;
+</script>

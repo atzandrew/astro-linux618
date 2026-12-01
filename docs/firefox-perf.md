@@ -104,3 +104,58 @@ gone, session locks); restart the user units, ksmserver needs a re-login.
 Marionette allows one session: do not query the page while a run waits on
 it. The first boot with the rebuilt module oopsed at 7.6 s in probe
 (backtrace lost, journal cut); the next boot was clean; not reproduced.
+
+## Finding 3: MotionMark floor tests and Panfrost texture uploads (2026-12-01)
+
+Floor tests at fixed complexity (tools/browser-bench/mm-test.sh, mm-floor.sh;
+`controller=fixed`, page untouched while it runs): Firefox holds 55-60 fps in
+Images, Design and Suits (Suits c=50: Firefox 56.3, Chromium 46.3), so the
+scores of 1 are not throughput. Every Firefox run has scattered 33-90 ms
+frames even at complexity 1 (Chromium: flat 16.7 ms), and MotionMark's ramp
+reads "over budget at the lowest complexity" as 1. Canvas Lines c=1000 is a
+real throughput gap (43.6 vs 60 fps).
+
+Why Firefox is late, Images c=1 (gprof-perf.sh = Gecko markers + perf of
+the WebRender Renderer thread; debug Mesa via launch.sh MESA=):
+
+- Render times bimodal: p50 3.8 ms, but 36 % over 7 ms (8-14 ms cluster).
+- Not core placement (taskset big-only: same misses), not CPU frequency
+  (performance governor: same), not blocking in the kernel (strace,
+  /proc state sampling: running in user space).
+- perf: 42 % of the render thread in `_mesa_memcpy_texture` <-
+  `_mesa_store_texsubimage` <- `st_TexSubImage`. Panfrost sets
+  `texture_transfer_modes = 0`, so st never tries the GPU PBO upload; the CPU
+  fallback reads Firefox's PBO through its write-combined mapping (no
+  PANFROST_BO_WB_MMAP in 6.18).
+- `gfx.webrender.pbo-uploads=false`: 36 % -> 1 % renders over 7 ms
+  (workaround only).
+
+Upstream (checked 2026-12-01): Mesa main removed the flush-all around blits
+(4fd93a00, MR !40124); MR !42613 "panfrost: enable blit-based texture
+transfers" (open) adds the GPU path with fragment-position TXF coordinates
+(Mali's varying interpolation is off by ~2^-10, so a naive enable fetches
+wrong texels past ~1000). Backported both to 26.1.6 as Mesa **+astro5**
+(gemini-debian patches/mesa-panfrost-blit-texture-transfers-26.1.6.patch,
+mesa-panfrost-blit-feedback-loops-26.1.6.patch). Prototype results:
+
+| | 26.1.6+astro4 | prototype |
+|---|---|---|
+| full-screen coordinate pattern (pattern.html) | reference | pixel-identical, 0/67080 wrong |
+| render thread in st_TexSubImage | 44.6 % | 13.5 % (GPU path: st_pbo_draw) |
+| renders > 7 ms (Images c=1) | 36 % | 4 % |
+| rotating text n=10 / n=100, blit copies | 4.6 / 0.7 fps | 50.8 / 17.3 fps |
+| "flush due to Blit" | 28892 | 0 |
+
+Missed frames did not drop (Images c=1: ~45 vs ~60 per 10 s run, wide
+spread): in the remaining misses the render is short and the content
+process does not tick on a vsync the parent received. Open: vsync delivery.
+Other per-frame Mesa costs on the render thread: panfrost_bo_create ~16-19 %
+(fresh BOs every frame: shmem alloc, page clearing, dcache clean),
+panfrost_flush from glFenceSync/swap ~15-20 %.
+
+Tools: mm-test.sh / mm-floor.sh (fixed-complexity MotionMark tests),
+gprof-mm.sh, gprof-st.sh, gprof-ts.sh (+ tsamp.py), gprof-perf.sh (Gecko
+markers + strace / proc sampling / perf of the Renderer thread),
+pmiss.py (marker timeline around missed frames), pattern.html +
+shot-pattern.sh (upload correctness), launch.sh MESA=/dir/usr (test Mesa for
+the test browser only).

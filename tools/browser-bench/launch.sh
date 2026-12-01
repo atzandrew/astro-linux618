@@ -6,6 +6,8 @@ set -e
 P=$(pgrep -u "$(id -u)" -x plasmashell | head -1)
 eval "$(tr '\0' '\n' < /proc/$P/environ | grep -E '^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|PAN_MESA_DEBUG|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP|DISPLAY|XAUTHORITY)=' | sed 's/^/export /; s/=\(.*\)$/="\1"/')"
 [ -n "$PMD" ] && export PAN_MESA_DEBUG="$PMD"
+# MESA=/dir/usr: test Mesa build for this browser only (LD_LIBRARY_PATH + GBM backends)
+[ -n "$MESA" ] && export LD_LIBRARY_PATH="$MESA/lib/aarch64-linux-gnu" GBM_BACKENDS_PATH="$MESA/lib/aarch64-linux-gnu/gbm"
 D=/var/tmp/bb-profile-$1; rm -rf "$D"; mkdir -p "$D"
 # FFPREFS="name=value;name=value" -> user.js (Firefox only)
 echo "$FFPREFS" | tr ";" "\n" | grep = | sed "s/^\([^=]*\)=\(.*\)$/user_pref(\"\1\", \2);/" > "$D/user.js"
