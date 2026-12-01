@@ -14,9 +14,10 @@ adapted to the Astro. Ticked = works on the Astro today (2026-11-29).
 - [x] Every key on the keyboard types the right character, Fn layer included
 - [ ] Esc on a short press of the power key, power menu on a long press
       (Esc works)
-- [ ] The keyboard backlight turns on (on/off only today)
+- [x] The keyboard backlight turns on (on/off only today)
 - [ ] Opening and closing the slide is seen
-- [ ] The volume keys work
+- [x] The volume keys on the keyboard work
+- [ ] The side volume buttons work
 
 **Network**
 - [x] Wi-Fi connects, and Firefox opens a web page

@@ -24,30 +24,34 @@ device (`docs/flashing.md`). Progress towards Beta 1:
 - Boot through the stock bootloader, all 8 CPUs, UFS storage
 - Display (60 Hz, behind the IOMMU), GPU (panfrost, Mesa 26.1 with Astro
   patches), Plasma Wayland, SDDM login
-- Touchscreen, keyboard, Esc on the power key
+- Touchscreen, keyboard (volume keys included), Esc on the power key,
+  keyboard backlight (on and off)
 - Wi-Fi (2.4 and 5 GHz), Bluetooth (pairing)
 - Speaker (stereo) and earpiece
-- Hardware video decode (H.264, VP8, VP9 up to 1080p) through GStreamer;
-  1080p60 full screen plays smoothly
+- Hardware video decode\* (H.264, VP8, VP9 up to 1080p) through
+  GStreamer; 1080p60 full screen plays smoothly
 - Battery level, charging from a computer's USB port
 - CPU frequency scaling, thermal limits, power off and restart
 - USB device mode on the right port
+
+\* Hardware decoding requires a patched secure firmware (`tee_a`), made
+from your own stock dump by `tools/tee-devapc/`
+(`docs/video-chromebook.md`).
 
 **Known issues**
 - Recommended: switch off YouTube's Ambient mode (player settings, gear
   icon). It redraws a blurred copy of the video every frame, which this
   GPU cannot keep up with at 60 fps.
-- Video decode needs a patched secure firmware (`tee_a`), made from your
-  own stock dump by `tools/tee-devapc/` (`docs/video-chromebook.md`).
 - The charger stops at 4.35 V (stock: 4.40 V).
 - The bootloader shows its orange-state warning at every boot.
 
 **Not supported yet**
-- Sleep, volume keys, slide sensor, keyboard backlight levels, RTC
+- Sleep, side volume buttons, slide sensor, keyboard backlight brightness
+  levels, RTC
 - Headphones, microphones, Bluetooth audio
 - Left USB-C port, USB host mode, USB-C PD, microSD
 - Hardware video decode in Firefox (its media sandbox blocks the decoder)
-- Video encoding; AV1 (the SoC has no AV1 decoder)
+- Video encoding
 - Modem, GPS, cameras, HDMI out, NFC, fingerprint reader, LEDs, vibration
 
 ## Build
