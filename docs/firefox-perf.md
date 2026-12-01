@@ -235,3 +235,35 @@ youtube-hw launcher now runs /usr/bin/firefox (icon `firefox`).
 Hardware decode on 161: RDD sandbox on -> libva finds no decoder (bug
 2080696 still open), software decode; sandbox off (youtube-hw) -> VP9 1080p60
 on /dev/video0, 130 decoder IRQs/s, 3 dropped in 13 s.
+
+## Cosmo Communicator (2026-12-01)
+
+Same fixes on the Cosmo (MT6771, Mali-G72 MP3 / Panfrost, Bifrost arch 6,
+video-mode panel: the Finding 2 command-mode flip fix does not apply).
+Mozilla Firefox 161, fresh instance per config, page untouched, screen held
+awake by `kde-inhibit --power --screenSaver` (the session auto-locks
+mid-run otherwise). Test Mesa via launch.sh MESA=; each instance's
+libgallium (/proc/PID/maps of the parent) and pref values (chrome context)
+checked before the runs (tools/browser-bench/ab-config.sh).
+
+| | +astro1, no prefs | +astro1 + prefs | +astro5 + prefs |
+|---|---|---|---|
+| rotating text n=10 | 1.9 fps | 11.2 fps | 11.1 fps |
+| rotating text n=100 | 0.4 fps | 1.0 fps | 1.1 fps |
+| Images c=1, missed (>25 ms) per run | 9, 47 | 4, 0 | 5, 4 |
+| Canvas Lines c=1 | 25.9 fps | 27.7 fps | 50.7 / 49.1 fps |
+| pattern.html wrong pixels (of 1896480) | 0 | 0 | 0 |
+
++astro5's GPU upload path (arch >= 6) is on for the G72 and pixel-exact.
+Installed on the Cosmo: Mesa +astro5 (held) and
+/usr/lib/firefox/defaults/pref/cosmo-webrender.js (gemini-debian
+overlay-cosmo; both images now install out/mesa-astro = +astro5).
+
+Open on the Cosmo: rotating text n=10 stays at ~11 fps (84 ms frames;
+Astro 59) and Canvas Lines c=1 still has ~1 in 5 frames over 25 ms (33 ms
+p90); not profiled yet.
+
+Mistake to avoid: Mozilla's Firefox main process is `firefox-bin`
+(`pkill -x firefox` misses it); a leftover instance keeps Marionette port
+2828 and a new launch.sh instance never gets it, so every "config" ran in
+the old browser. Check the parent PID's maps and prefs per run.
