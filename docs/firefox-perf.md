@@ -189,5 +189,6 @@ either mode, same CPU, so software vsync costs nothing extra when hidden.
 open.)
 
 Upstream fix is Firefox's: deliver Wayland vsync off the main thread and
-do not drop callbacks with a repeated timestamp. Local option: set the pref
-system-wide (astro-webrender.js); pending the user's decision.
+do not drop callbacks with a repeated timestamp. Set system-wide on the Astro
+(gemini-debian overlay-astro/etc/firefox-esr/astro-webrender.js, 2026-12-01):
+fresh profile reads it, Images c=1 1/644 missed, 59.9 fps.
