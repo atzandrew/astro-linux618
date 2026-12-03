@@ -1,27 +1,41 @@
 #!/usr/bin/env bash
-# Build PanVK v9 on Hydra (arm64, rootless podman). Run on Hydra from
+# Build a PanVK tree on Hydra (arm64, rootless podman). Run on Hydra from
 # ~/Build/panvk-v9/scripts (sync-to-hydra.sh puts it there).
-#   build.sh           incremental build (configures on first run)
-#   build.sh clean     drop the build dir first
-#   JOBS=N build.sh    parallel jobs (default 4: Hydra has 15 GB RAM)
-# Results: ~/Build/panvk-v9/out/{build.log,stage/var/tmp/panvk-v9}.
+#   build.sh               our tree: mesa-fourfectvk -> build/, out/,
+#                          installed on the Astro as /var/tmp/panvk-v9
+#   VARIANT=t70 build.sh   another tree: mesa-t70 -> build-t70/, out-t70/,
+#                          /var/tmp/panvk-t70 (so both can sit side by side)
+#   build.sh clean         drop that variant's build dir first
+#   JOBS=N build.sh        parallel jobs (default 4: Hydra has 15 GB RAM)
+# Results: $WORK/out[-VARIANT]/{build.log,stage/var/tmp/panvk-*}.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$HOME/Build/panvk-v9}
-MESA=$WORK/mesa-fourfectvk
 IMAGE=panvk-v9-build
+VARIANT=${VARIANT:-}
+
+if [ -z "$VARIANT" ]; then
+    MESA=$WORK/mesa-fourfectvk BUILD=$WORK/build OUT=$WORK/out
+    PREFIX=/var/tmp/panvk-v9
+else
+    MESA=$WORK/mesa-$VARIANT BUILD=$WORK/build-$VARIANT OUT=$WORK/out-$VARIANT
+    PREFIX=/var/tmp/panvk-$VARIANT
+fi
 
 [ -d "$MESA/.git" ] || { echo "no Mesa tree at $MESA"; exit 1; }
-[ "${1-}" = clean ] && rm -rf "$WORK/build"
-mkdir -p "$WORK/build" "$WORK/out"
+[ "${1-}" = clean ] && rm -rf "$BUILD"
+mkdir -p "$BUILD" "$OUT"
 
 # Cached layers make this a no-op unless the Containerfile changed.
 echo "==> $IMAGE image"
 podman build -q -t "$IMAGE" -f "$HERE/Containerfile" "$HERE"
 
-echo "==> building $(git -C "$MESA" log --oneline -1)"
+echo "==> building $(basename "$MESA") $(git -C "$MESA" log --oneline -1) -> $PREFIX"
+# The source is mounted read-write: meson downloads subprojects into it
+# (Rust crates, and wayland-protocols >= 1.50 for current Mesa main, newer
+# than trixie/backports). Hydra's trees are disposable copies.
 podman run --rm --security-opt label=disable \
-    -e JOBS="${JOBS:-4}" \
-    -v "$MESA:/src:ro" -v "$WORK/build:/build" -v "$WORK/out:/out" \
+    -e JOBS="${JOBS:-4}" -e PREFIX="$PREFIX" \
+    -v "$MESA:/src" -v "$BUILD:/build" -v "$OUT:/out" \
     -v "$HERE/build-in-container.sh:/run.sh:ro" \
     "$IMAGE" bash /run.sh

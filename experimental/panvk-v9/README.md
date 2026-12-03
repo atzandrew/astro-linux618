@@ -117,3 +117,35 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   fixed in pan_compile.c + tessellation.cl (above). Build 5: only
   `jm/panvk_vX_gpu_queue.c` fails (63 errors, v6/v7/v9: kbase-only symbols),
   i.e. the port proper.
+- 2026-12-02: queue split built (b0723b0). Two more fixes for the Astro
+  (uncommitted): DRM probe path accepts v9 behind
+  `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1` (FourFectVK enabled it only in
+  `panvk_physical_device_init_kbase`); tiler heap gets `NO_MMAP` back on
+  panfrost (FourFectVK dropped it for a CPU heap dump marked temporary;
+  panfrost returns EINVAL for MMAP_BO on heap BOs).
+- 2026-12-02: **first run on the Astro** (kernel 6.18.58-astro-di1, Plasma
+  session, deployed from Hydra to `/var/tmp/panvk-v9`, run as
+  `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_ICD_FILENAMES=.../panfrost_icd.aarch64.json`):
+  `vulkaninfo --summary` = Mali-G57 MC4, Vulkan 1.3.363, panvk;
+  `vkcube --wsi wayland` 300 frames 5.12 s, 600 frames 10.07 s (~60 fps,
+  vsync), 0 kernel GPU faults, cube seen on the panel (user).
+- 2026-12-02: comparison, t70-pro-multi-os/mesa `panvk-v9` (f68fa3c, Mesa
+  27.0.0-devel, built with `VARIANT=t70`, `/var/tmp/panvk-t70`): vulkaninfo
+  fine (1.3.368), vkcube 300 frames but 295 `js fault, js=1,
+  DATA_INVALID_FAULT` (vertex/tiler job, bad descriptor) in the kernel log.
+  Untested on hardware by its author (drm-shim only).
+
+## Related work (checked 2026-12-02)
+
+- [Brunux/libvulkan_panfrost](https://github.com/Brunux/libvulkan_panfrost):
+  v9 PanVK over drm/panfrost on MT8192 (G57 MC5, same GPU ID), compute
+  focus (llama.cpp), one patch on Mesa 5a07217f (2026-09-18). Fixes to look
+  at for us: compute dispatch used `task_axis = Z, task_increment = 1`
+  (1-D/2-D grids on one shader core); WLS sized for `core_id_range` 19 with
+  sparse SHADER_PRESENT (Astro 0x50005 too); per-cmdbuf TLS/WLS -> device
+  singletons.
+- [t70-pro-multi-os/mesa `panvk-v9`](https://github.com/t70-pro-multi-os/mesa):
+  clean 11-commit series on Mesa main 2026-11-30, upstream queue; faults on
+  the Astro (above).
+- Upstream: no open v9 JM PanVK MR. Relevant merged: !37969 (JM poly_heap),
+  !44535 (Kraid compiler on all Valhall), !43414 (G68 model).
