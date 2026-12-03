@@ -222,6 +222,23 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   (`nir_validate` compact IO) in `clipping.user_defined.*` with tess/geom;
   326 s, 2 GPU messages. Assertions off it is 3,707 Pass / 0 Crash (above).
 
+- 2026-12-03 07:30: **XFB triage** (`cts/triage.sh` on one case per failing
+  family + passing list controls). Winding cases captured all zeros; a
+  `PANVK_DEBUG=trace,sync` run showed only the `xfb_begin` job submitted (no
+  XFB vertex job, no expand; the passing list case has 3 jobs). Cause: the
+  XFB variant's `xfb_stride[]` was not serialized, so shaders from the disk
+  shader cache had zero strides, the strip/fan/adjacency scratch was sized 0,
+  the zero-sized allocation returned nothing without an error and
+  `launch_xfb_v9` dropped the whole draw. Confirmed: the same cases pass with
+  `MESA_SHADER_CACHE_DISABLE=true`. Fixed in Mesa 09693f4 (serialize the
+  strides; no capture -> draw without XFB). The GS-based XFB crashes
+  (`lines_or_triangles_*`, `multistreams_*`) were `xfb_info` left on libpoly's
+  compute parts; fixed in 317149e. **All 570 XFB cases of FourFectVK's list:
+  433 Pass / 137 Skip / 0 Fail / 0 Crash, cold and warm cache.**
+  Lesson: CTS runs share `~/.cache/mesa_shader_cache`, so cache-dependent
+  bugs show up as "flaky" or as differences from other people's results;
+  test with the cache both cold and warm.
+
 ## Where things stand (2026-12-03 03:00)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (10.88 FPS 720p Medium),
@@ -229,8 +246,7 @@ CTS: FourFectVK's list at parity with their kbase results (assertions off),
 1-in-20 mustpass 99.7% of supported cases, compute at ~94% of peak.
 
 Open, in rough priority order:
-1. XFB `winding_*` (strip/fan/adjacency via `panlib_xfb_expand`) and
-   `resume_*`: run `cts/triage.sh` to get the captured data.
+1. ~~XFB winding/resume~~: fixed 2026-12-03 (shader-cache strides, above).
 2. Multi-viewport scissor (`extended_dynamic_state.*.2_scissors_switch_clean`,
    GS writes `gl_ViewportIndex`, libpoly + per-viewport replay).
 3. Heaven's occasional black rectangle (not scissored clears; maybe
