@@ -15,10 +15,9 @@ IMAGE=panvk-v9-build
 [ "${1-}" = clean ] && rm -rf "$WORK/build"
 mkdir -p "$WORK/build" "$WORK/out"
 
-if ! podman image exists "$IMAGE"; then
-    echo "==> building the $IMAGE image (once)"
-    podman build -t "$IMAGE" -f "$HERE/Containerfile" "$HERE"
-fi
+# Cached layers make this a no-op unless the Containerfile changed.
+echo "==> $IMAGE image"
+podman build -q -t "$IMAGE" -f "$HERE/Containerfile" "$HERE"
 
 echo "==> building $(git -C "$MESA" log --oneline -1)"
 podman run --rm --security-opt label=disable \

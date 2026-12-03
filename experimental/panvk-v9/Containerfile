@@ -13,3 +13,24 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
  && apt-get build-dep -y -qq mesa/trixie-backports >/dev/null \
  && apt-get install -y -qq --no-install-recommends vulkan-tools >/dev/null \
  && rm -rf /var/lib/apt/lists/*
+
+# LLVM 21 for Mesa's build-time OpenCL helpers (libpan_shaders_vN): with
+# trixie's LLVM 19 every arch's panfrost_compile asserts in
+# nir_build_addr_iadd (addr->bit_size == 64), first build 2026-12-02.
+# FourFectVK's builds use Clang 21. Build-time only: the Vulkan driver does
+# not link LLVM. Debian has no SPIRV-LLVM-Translator for 21, so it is built
+# here (v21.1.8, its pinned SPIRV-Headers fetched by its CMake).
+RUN apt-get update -qq \
+ && apt-get purge -y -qq libllvmspirvlib-19-dev libclc-19-dev >/dev/null \
+ && apt-get install -y -qq --no-install-recommends -t trixie-backports \
+      llvm-21-dev clang-21 libclang-21-dev libclang-cpp21-dev libpolly-21-dev \
+      libclc-21-dev libclc-21 >/dev/null \
+ && apt-get install -y -qq --no-install-recommends cmake git >/dev/null \
+ && rm -rf /var/lib/apt/lists/* \
+ && git clone -q --depth 1 --branch v21.1.8 \
+      https://github.com/KhronosGroup/SPIRV-LLVM-Translator.git /tmp/slt \
+ && cmake -S /tmp/slt -B /tmp/slt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DLLVM_DIR=/usr/lib/llvm-21/lib/cmake/llvm -DCMAKE_INSTALL_PREFIX=/usr/local \
+      -DBUILD_SHARED_LIBS=ON -DLLVM_SPIRV_INCLUDE_TESTS=OFF >/dev/null \
+ && ninja -C /tmp/slt/build -j3 install >/dev/null \
+ && ldconfig && rm -rf /tmp/slt

@@ -58,7 +58,62 @@ Not installed system-wide. Test prefix under `/var/tmp/panvk-v9`, used with
 `VK_ICD_FILENAMES=/var/tmp/panvk-v9/.../panfrost_icd.aarch64.json`. Removal =
 delete the directory. Mesa +astro5 (GL, held) untouched.
 
+## Mesa tree changes (on top of b105e70, uncommitted)
+
+Private local work, never submitted to Mesa, so Mesa's in-tree AGENTS.md
+contribution rules don't apply (user, 2026-12-02); `src/asahi` stays
+untouched anyway.
+
+1. **`src/panfrost/clc/pan_compile.c`: `widen_temp_derefs()`** before both
+   `nir_lower_explicit_io(..., 62bit_generic)` calls in the variant loop.
+   Cause (gdb, 2026-12-02): `nir_precompiled_build_variant()` builds each
+   kernel as `MESA_SHADER_COMPUTE`, and `nir_get_ptr_bitsize()` is 32 for
+   anything but `MESA_SHADER_KERNEL`. The inlined library code has 64-bit
+   derefs, but variables created later in the variant (here
+   `nir_split_struct_vars` on the D3D11 tessellator's
+   `TESS_FACTOR_CONTEXT outsideTessFactorCtx[TRI_EDGES]` ->
+   `outsideTessFactorCtx_field3`) get 32-bit ones, and the 62-bit generic
+   lowering asserts (`nir_build_addr_iadd: addr->bit_size == 64`). The pass
+   widens non-cast function/shader-temp derefs to 64 bits and their array
+   indices with `u2u64`; NIR validation (per pass, debug build) passes.
+   Upstream's own libpan kernels never keep a dynamically indexed local
+   array, so they never hit it; FourFectVK's `tessellation.cl` (libpoly
+   tessellator) does, and FourFectVK builds with `-Db_ndebug=true`, which
+   hides the assertion (their known tessellation failures may be this).
+   Not LLVM: LLVM 19 and 21 fail identically.
+2. **`src/panfrost/libpan/tessellation.cl`**: `panlib_prefix_sum_tess` uses
+   FourFectVK's single-thread scan for `PAN_ARCH <= 9` (was `== 9`). The
+   generic version (1024 threads, scan assuming 32-wide subgroups) fails the
+   Bifrost packer on v6/v7 (`bi_pack_clause: !(quirks & BIFROST_LIMITED_CLPER)`)
+   and its assumptions hold on no JM GPU (Bifrost warps 4/8, G57 16). Their
+   comment above the block still says v9 only.
+
+3. **JM queue split by kernel driver.** FourFectVK's kbase-only
+   `jm/panvk_vX_gpu_queue.c` moved unchanged to
+   `jm/panvk_vX_gpu_queue_kbase.c` (built only when `panfrost-kmds` has
+   `kbase`; entry points renamed `kbase_*`, declared in `jm/panvk_queue.h`
+   under `HAVE_PAN_KMOD_KBASE`). New `jm/panvk_vX_gpu_queue.c` = upstream's
+   panfrost queue (`DRM_IOCTL_PANFROST_SUBMIT` per job chain, syncobjs for
+   waits/signals/events, same BO list as FourFectVK) plus, for v9, the
+   re-issue reset of each MALLOC_VERTEX_JOB's `Draw.Vertex array` (written by
+   the hardware in MallocVertexShader mode; reset to Packet=1, rest 0).
+   Each entry point hands over to the kbase one when the physical device has
+   a `kbase_node_path`, like `jm/panvk_vX_event.c` already does. Ioctl
+   failures mark the device lost instead of `assert`. Queue global
+   priorities are accepted and ignored (no JM contexts used yet).
+4. **Build**: `-Dpanfrost-kmds=panfrost,panthor`: PanVK's v10+ CSF code
+   links against the panthor kmod; harmless on the Astro (runtime picks
+   panfrost).
+
+Result: every arch's libpan helpers (v6-v14) build with assertions on. The
+LLVM 21 toolchain in the Containerfile turned out not to be the fix; whether
+to go back to trixie's LLVM 19 (no translator built from source) is open.
+
 ## Log
 
 - 2026-12-02: source prepared and reviewed (above). Next: first build on
   Hydra, compile errors in the JM queue = the port list.
+- 2026-12-02: builds 1-2 stopped in libpan helper compiles (all archs);
+  fixed in pan_compile.c + tessellation.cl (above). Build 5: only
+  `jm/panvk_vX_gpu_queue.c` fails (63 errors, v6/v7/v9: kbase-only symbols),
+  i.e. the port proper.
