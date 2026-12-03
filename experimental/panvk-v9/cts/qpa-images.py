@@ -14,7 +14,9 @@ import re
 import sys
 
 CASE_RE = re.compile(r"#beginTestCaseResult (\S+)(.*?)#endTestCaseResult", re.S)
-IMAGE_RE = re.compile(r'<Image Name="([^"]*)"[^>]*Format="PNG"[^>]*>(.*?)</Image>', re.S)
+IMAGE_RE = re.compile(
+    r'<Image Name="([^"]*)"[^>]*(?:CompressionMode|Format)="PNG"[^>]*>(.*?)</Image>',
+    re.S)
 TEXT_RE = re.compile(r"<Text>(.*?)</Text>", re.S)
 RESULT_RE = re.compile(r'<Result StatusCode="([^"]+)">([^<]*)</Result>')
 

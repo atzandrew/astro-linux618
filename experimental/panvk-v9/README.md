@@ -239,6 +239,17 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   bugs show up as "flaky" or as differences from other people's results;
   test with the cache both cold and warm.
 
+- 2026-12-03 07:45: **scissor triage.** The 24
+  `extended_dynamic_state.*.2_scissors_switch_clean` failures (cache-
+  independent) drew a single 1-px column at x = 32 (images via
+  `cts/qpa-images.py`, which now also reads `CompressionMode="PNG"`). The
+  inclusive scissor maximum turned an empty viewport/scissor intersection
+  into a one-pixel one; fixed in Mesa (empty = min 1 / max 0, as gallium).
+  Clear/scissor list 3,155 Pass / 0 Fail / 0 Crash. FourFectVK's list,
+  assertion build: **3,641 Pass / 1 Fail / 128 Crash** (the 1 Fail is
+  `tessellation.misc_draw.tess_factor_barrier_bug`; the 128 crashes are the
+  one remaining compact-IO assertion in `clipping.user_defined.*`).
+
 ## Where things stand (2026-12-03 03:00)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (10.88 FPS 720p Medium),
@@ -247,7 +258,7 @@ CTS: FourFectVK's list at parity with their kbase results (assertions off),
 
 Open, in rough priority order:
 1. ~~XFB winding/resume~~: fixed 2026-12-03 (shader-cache strides, above).
-2. Multi-viewport scissor (`extended_dynamic_state.*.2_scissors_switch_clean`,
+2. ~~Multi-viewport scissor~~ fixed 2026-12-03 (empty scissor off-by-one); was: Multi-viewport scissor (`extended_dynamic_state.*.2_scissors_switch_clean`,
    GS writes `gl_ViewportIndex`, libpoly + per-viewport replay).
 3. Heaven's occasional black rectangle (not scissored clears; maybe
    occlusion queries/conditional rendering or a specific post effect).
