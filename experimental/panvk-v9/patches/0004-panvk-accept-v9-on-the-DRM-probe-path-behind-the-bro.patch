@@ -1,0 +1,30 @@
+From b44e271d47513e5501f9d4a86545ef1f1eec0262 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Wed, 2 Dec 2026 23:13:11 -0800
+Subject: [PATCH 04/16] panvk: accept v9 on the DRM probe path behind the
+ broken-driver flag
+
+FourFectVK enabled v9 only in panvk_physical_device_init_kbase, so a
+Mali-G57 behind drm/panfrost was rejected as "not supported". Put v9 with
+the other experimental archs, gated by PAN_I_WANT_A_BROKEN_VULKAN_DRIVER.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_physical_device.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 80b082e..ee231e6 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -1346,6 +1346,7 @@ panvk_physical_device_init(struct panvk_physical_device *device,
+    switch (arch) {
+    case 6:
+    case 7:
++   case 9:
+    case 11:
+    case 14:
+       if (!os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
+-- 
+2.56.1
+

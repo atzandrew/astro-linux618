@@ -1,0 +1,33 @@
+From 317149e14120e7ea8d66a24bb2dd0e9cdb44615f Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 07:29:17 -0800
+Subject: [PATCH 14/16] panvk: drop xfb_info when a shader becomes compute
+
+Transform feedback is lowered to stores before the JM stage changes, and nir_validate only allows xfb_info on VS/TES/GS. The libpoly GS compute parts kept it (transform_feedback lines_or_triangles_*/multistreams_* crashed in the assertion build); the other compute conversions already cleared it by hand.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_vX_shader.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index e29b81c..4d08da2 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -76,6 +76,13 @@ panvk_change_stage(nir_shader *nir, mesa_shader_stage stage)
+    nir_remove_dead_variables(nir, nir_var_shader_in | nir_var_shader_out,
+                              NULL);
+    nir->info.stage = stage;
++
++   /* Transform feedback is lowered to memory stores before any of these
++    * stage changes, and only VS/TES/GS may carry xfb_info (nir_validate);
++    * the other call sites already drop it by hand. */
++   if (stage != MESA_SHADER_VERTEX && stage != MESA_SHADER_TESS_EVAL &&
++       stage != MESA_SHADER_GEOMETRY)
++      nir->xfb_info = NULL;
+ }
+ 
+ #if PAN_ARCH == 9
+-- 
+2.56.1
+

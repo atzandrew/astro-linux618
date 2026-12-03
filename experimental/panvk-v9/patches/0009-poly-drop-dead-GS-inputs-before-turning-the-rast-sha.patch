@@ -1,0 +1,33 @@
+From b8ad81c49a67b6f49bf685677b74576eb46b5253 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 01:05:09 -0800
+Subject: [PATCH 09/16] poly: drop dead GS inputs before turning the rast
+ shader into a VS
+
+The cloned GS keeps its per-vertex input variables after IO lowering; as a VS a compact clip distance input array fails nir_validate (arrays of arrays are only valid for arrayed IO).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/poly/nir/poly_nir_lower_gs.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/poly/nir/poly_nir_lower_gs.c b/src/poly/nir/poly_nir_lower_gs.c
+index e13f4cd..04c165b 100644
+--- a/src/poly/nir/poly_nir_lower_gs.c
++++ b/src/poly/nir/poly_nir_lower_gs.c
+@@ -670,6 +670,12 @@ create_gs_rast_shader(const nir_shader *gs, const struct lower_gs_state *state)
+    /* Don't muck up the original shader */
+    nir_shader *shader = nir_shader_clone(NULL, gs);
+ 
++   /* Inputs are already lowered to intrinsics; the GS input variables left
++    * behind are per-vertex arrays, which a VS may not have (a compact clip
++    * distance array then fails validation). Drop the unused ones.
++    */
++   nir_remove_dead_variables(shader, nir_var_shader_in, NULL);
++
+    /* Turn into a vertex shader run only for rasterization. Transform feedback
+     * was handled in the prepass.
+     */
+-- 
+2.56.1
+

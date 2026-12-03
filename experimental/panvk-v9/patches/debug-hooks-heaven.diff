@@ -1,0 +1,56 @@
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index bd262d5..aa846c1 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -5277,12 +5277,37 @@ indirect_chain_done:
+    clear_dirty_after_draw(cmdbuf);
+ }
+ 
++/* TEMPORARY DEBUG (Heaven black rectangles): number every recorded draw.
++ * PANVK_DRAW_LOG=1 prints draws with <= 36 vertices/indices,
++ * PANVK_SKIP_DRAWS=A-B drops draws A..B (inclusive). */
++static bool
++panvk_debug_skip_draw(const struct panvk_draw_data *draw)
++{
++   static uint32_t counter;
++   static int inited, log, have_skip;
++   static uint32_t skip_lo, skip_hi;
++   if (!inited) {
++      const char *r = getenv("PANVK_SKIP_DRAWS");
++      log = getenv("PANVK_DRAW_LOG") != NULL;
++      have_skip = r && sscanf(r, "%u-%u", &skip_lo, &skip_hi) == 2;
++      inited = 1;
++   }
++   uint32_t idx = counter++;
++   if (log && draw->info.vertex.count <= 36)
++      fprintf(stderr, "draw %u count=%u inst=%u indexed=%d\n", idx,
++              draw->info.vertex.count, draw->info.instance.count,
++              draw->info.index.index_size != 0);
++   return have_skip && idx >= skip_lo && idx <= skip_hi;
++}
++
+ static void
+ panvk_cmd_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+                   struct panvk_draw_data *draw)
+ {
+    if (vk_command_buffer_has_error(&cmdbuf->vk))
+       return;
++   if (panvk_debug_skip_draw(draw))
++      return;
+ 
+    panvk_per_arch(cmd_cond_render_begin)(cmdbuf);
+    if (!vk_command_buffer_has_error(&cmdbuf->vk))
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+index 04c8bc9..57d6799 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+@@ -885,6 +885,9 @@ cmd_preload_color_attachments(struct panvk_cmd_buffer *cmdbuf,
+    fs->modes[dcd_idx] = always_load(load, &key)
+                         ? MALI_PRE_POST_FRAME_SHADER_MODE_ALWAYS
+                         : MALI_PRE_POST_FRAME_SHADER_MODE_INTERSECT;
++   /* TEMPORARY DEBUG (Heaven black tiles): force full colour preload. */
++   if (getenv("PANVK_PRELOAD_ALWAYS"))
++      fs->modes[dcd_idx] = MALI_PRE_POST_FRAME_SHADER_MODE_ALWAYS;
+ 
+    return VK_SUCCESS;
+ }

@@ -1,0 +1,98 @@
+From 25325ce1003142a3cb6144cd4688c39a3ff68f02 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 07:12:05 -0800
+Subject: [PATCH 10/16] panvk/jm: split v9 compute dispatches into tasks across
+ shader cores
+
+The v9 COMPUTE_JOB payload left task_axis/task_increment at zero, so a dispatch ran as a single task on one shader core. Use the CSF backend's heuristic (panfrost reports no max_tasks_per_core, so one task per core's thread capacity) for direct dispatches. Mali-G57 MC4 at 748 MHz, vkpeak: fp32 57 -> 180 GFLOPS (~94% of peak), fp32 vec4 46 -> 177, int32 21 -> 48 GIOPS, int8 dot 271 -> 721 GIOPS. CTS compute/subgroups/atomic_operations (1 in 5, 23,443 cases): identical results, 257 s -> 97 s. PANVK_JM_TASK_SPLIT=0 turns it off. Same finding as Brunux/libvulkan_panfrost (MT8192).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../vulkan/jm/panvk_vX_cmd_dispatch.c         | 64 +++++++++++++++++++
+ 1 file changed, 64 insertions(+)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
+index b55beb8..af9dcf7 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
+@@ -129,6 +129,61 @@ prepare_driver_set(struct panvk_cmd_buffer *cmdbuf)
+    return VK_SUCCESS;
+ }
+ 
++/* On v9 the job manager splits a compute job into tasks along task_axis,
++ * task_increment workgroups per task, and hands tasks to shader cores. Left
++ * at zero (or Z/1 for a grid of depth 1) a dispatch is a single task on a
++ * single core. Same heuristic as the CSF backend
++ * (calculate_task_axis_and_increment); panfrost reports no
++ * max_tasks_per_core, so one task per core's thread capacity there.
++ * Measured on Mali-G57 MC4 at 748 MHz (vkpeak): fp32 57 -> 180 GFLOPS (~94%
++ * of peak), int8 dot 271 -> 721 GIOPS; CTS compute/subgroups/atomics
++ * results unchanged. PANVK_JM_TASK_SPLIT=0 turns it off.
++ */
++static bool
++jm_task_split_enabled(void)
++{
++   static int cached = -1;
++   int v = p_atomic_read_relaxed(&cached);
++   if (v < 0) {
++      v = debug_get_bool_option("PANVK_JM_TASK_SPLIT", true);
++      p_atomic_set(&cached, v);
++   }
++   return v;
++}
++
++static void
++jm_task_split(const struct panvk_shader_variant *cs,
++              const struct panvk_physical_device *phys_dev,
++              const struct pan_compute_dim *wg, unsigned *task_axis,
++              unsigned *task_increment)
++{
++   const struct pan_kmod_dev_props *props = &phys_dev->kmod.dev->props;
++   const unsigned wg_count[3] = {wg->x, wg->y, wg->z};
++   const unsigned total_wgs = wg->x * wg->y * wg->z;
++   const unsigned threads_per_wg =
++      cs->cs.local_size.x * cs->cs.local_size.y * cs->cs.local_size.z;
++   const unsigned cores = MAX2(util_bitcount64(phys_dev->compute_core_mask), 1);
++
++   *task_axis = MALI_TASK_AXIS_X;
++   *task_increment = 1;
++   if (!total_wgs || !threads_per_wg)
++      return;
++
++   const unsigned max_threads =
++      pan_compute_max_thread_count(props, cs->info.work_reg_count);
++   const unsigned tasks_per_core = MAX2(props->max_tasks_per_core, 1);
++   const unsigned threads_per_task = DIV_ROUND_UP(max_threads, tasks_per_core);
++   const unsigned wgs_per_core = DIV_ROUND_UP(total_wgs, cores);
++
++   *task_increment = CLAMP(threads_per_task / threads_per_wg, 1, wgs_per_core);
++   for (unsigned i = 0; i < 2; i++) {
++      if (*task_increment <= wg_count[i])
++         break;
++      (*task_axis)++;
++      *task_increment = MAX2(*task_increment / wg_count[i], 1);
++   }
++}
++
+ static void
+ cmd_dispatch_impl(struct panvk_cmd_buffer *cmdbuf, struct panvk_dispatch_info *info)
+ {
+@@ -225,6 +280,15 @@ cmd_dispatch_impl(struct panvk_cmd_buffer *cmdbuf, struct panvk_dispatch_info *i
+        * (panvk_vX_cmd_draw.c fau_count), and the same thing CSF does for compute
+        * via cs->fau.total_count. Comes from shader metadata; never hardcode. */
+       cfg.compute.fau_count = cs->fau.total_count;
++
++      if (!indirect && jm_task_split_enabled()) {
++         unsigned task_axis, task_increment;
++         jm_task_split(cs,
++                       to_panvk_physical_device(cmdbuf->vk.base.device->physical),
++                       &wg_count, &task_axis, &task_increment);
++         cfg.task_axis = task_axis;
++         cfg.task_increment = task_increment;
++      }
+    }
+ 
+    unsigned indirect_dep = 0;
+-- 
+2.56.1
+

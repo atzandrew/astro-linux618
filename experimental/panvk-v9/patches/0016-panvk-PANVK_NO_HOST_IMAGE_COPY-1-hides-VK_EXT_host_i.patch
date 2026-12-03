@@ -1,0 +1,40 @@
+From 026afdb07531adf28b77e643bd916978df88adcc Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 08:56:25 -0800
+Subject: [PATCH 16/16] panvk: PANVK_NO_HOST_IMAGE_COPY=1 hides
+ VK_EXT_host_image_copy
+
+GFXReconstruct 1.0.4 records VkMemoryToImageCopy::pHostPointer but not the data behind it, so captures of apps that use host image copy (Zink uploads textures with it) crash on replay. With the extension hidden, Zink uses ordinary transfers and the capture replays.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_vX_physical_device.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_physical_device.c b/src/panfrost/vulkan/panvk_vX_physical_device.c
+index acd99ef..72ea803 100644
+--- a/src/panfrost/vulkan/panvk_vX_physical_device.c
++++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
+@@ -176,7 +176,9 @@ panvk_per_arch(get_physical_device_extensions)(
+       /* Requires VK_KHR_swapchain. */
+       .EXT_hdr_metadata = true,
+ #endif
+-      .EXT_host_image_copy = true,
++      /* PANVK_NO_HOST_IMAGE_COPY=1 hides it, e.g. for GFXReconstruct 1.0.4
++       * captures (it records pHostPointer but not the data behind it). */
++      .EXT_host_image_copy = !getenv("PANVK_NO_HOST_IMAGE_COPY"),
+       .EXT_host_query_reset = true,
+       .EXT_image_2d_view_of_3d = true,
+       .EXT_image_compression_control = true,
+@@ -516,7 +518,7 @@ panvk_per_arch(get_physical_device_features)(
+       .maintenance6 = true,
+       .pipelineProtectedAccess = false,
+       .pipelineRobustness = true,
+-      .hostImageCopy = true,
++      .hostImageCopy = !getenv("PANVK_NO_HOST_IMAGE_COPY"),
+       .pushDescriptor = true,
+ 
+       /* VK_KHR_depth_clamp_zero_one */
+-- 
+2.56.1
+

@@ -1,0 +1,35 @@
+From 91a39fdc2c731bdfa51e9786e00431d556a17888 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Wed, 2 Dec 2026 23:13:11 -0800
+Subject: [PATCH 05/16] panvk: keep the JM tiler heap unmappable on panfrost
+
+FourFectVK dropped PAN_KMOD_BO_FLAG_NO_MMAP from the tiler heap to dump
+it from the CPU (marked temporary). panfrost refuses MMAP_BO on heap BOs
+with EINVAL, which aborted device creation. Keep NO_MMAP unless the
+device is opened through kbase.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_vX_device.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index d1186ef..8b2a31c 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -628,7 +628,12 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+ #endif
+ 
+ #if PAN_ARCH <= 9
++   /* panfrost refuses to mmap heap BOs (DRM_IOCTL_PANFROST_MMAP_BO returns
++    * EINVAL), so only kbase devices get a CPU-mappable tiler heap (used by
++    * FourFectVK's heap dumps). */
+    uint32_t tiler_heap_flags = PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT;
++   if (!physical_device->kbase_node_path[0])
++      tiler_heap_flags |= PAN_KMOD_BO_FLAG_NO_MMAP;
+ #if PAN_ARCH == 9
+    if ((device->kmod.dev->props.supported_bo_flags &
+         PAN_KMOD_BO_FLAG_TILER_HEAP) &&
+-- 
+2.56.1
+

@@ -1,0 +1,31 @@
+From 149d032b521bee7ee1e98cbaf73ec667305a365a Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 01:05:09 -0800
+Subject: [PATCH 08/16] pan/bi: allow LOAD_ATTR in compute shaders
+
+PanVK's software vertex shader (geometry/tessellation through libpoly on JM) runs as compute and reads attributes with LOAD_ATTR and explicit vertex/instance IDs; bi_emit_load_attr does not depend on the stage.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/bifrost/bifrost_compile.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
+index eadc537..4e390d7 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_compile.c
++++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
+@@ -1499,7 +1499,10 @@ bi_emit_intrinsic(bi_builder *b, nir_intrinsic_instr *instr)
+       break;
+ 
+    case nir_intrinsic_load_attr_pan:
+-      assert(stage == MESA_SHADER_VERTEX);
++      /* Also in compute: PanVK's software vertex shader (geometry and
++       * tessellation through libpoly on JM) reads attributes with LOAD_ATTR,
++       * with explicit vertex/instance IDs. */
++      assert(stage == MESA_SHADER_VERTEX || stage == MESA_SHADER_COMPUTE);
+       bi_emit_load_attr(b, instr);
+       break;
+ 
+-- 
+2.56.1
+

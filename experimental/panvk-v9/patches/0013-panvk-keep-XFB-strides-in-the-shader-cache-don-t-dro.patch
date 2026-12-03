@@ -1,0 +1,57 @@
+From 09693f4d9b3c8e23204c2a88102d9f50e4cbd378 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 07:29:17 -0800
+Subject: [PATCH 13/16] panvk: keep XFB strides in the shader cache; don't drop
+ draws with no capture
+
+The XFB vertex shader variant's xfb_stride[] (set at compile time) was not serialized, so a shader loaded from the disk cache had zero strides. For strip, fan and adjacency topologies launch_xfb_v9 then sized the capture scratch at 0, the zero-sized pool allocation returned no memory without an error, and the whole draw was silently dropped: CTS transform_feedback.simple winding_*/resume_*/maintenance5 failed whenever the cache was warm (pass with MESA_SHADER_CACHE_DISABLE=true). Serialize the strides, and when there is nothing to capture let the draw go ahead without XFB.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 6 ++++++
+ src/panfrost/vulkan/panvk_vX_shader.c      | 5 +++++
+ 2 files changed, 11 insertions(+)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 367c499..9679e4c 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -3543,6 +3543,12 @@ launch_xfb_v9(struct panvk_cmd_buffer *cmdbuf,
+          scratch_size += ALIGN_POT((uint64_t)vertex_count * instance_count *
+                                       xfb->xfb_stride[i], 64);
+ 
++      /* Nothing to capture: let the draw go ahead without XFB rather than
++       * failing the allocation (a zero-sized one returns no memory and no
++       * error) and dropping the draw. */
++      if (!scratch_size)
++         return VK_SUCCESS;
++
+       struct pan_ptr scratch =
+          panvk_cmd_alloc_dev_mem(cmdbuf, varying, scratch_size, 64);
+       if (!scratch.gpu)
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 8179539..e29b81c 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -4021,6 +4021,10 @@ panvk_deserialize_shader_variant(struct vk_device *vk_dev,
+ 
+    shader->info = info;
+    blob_copy_bytes(blob, &shader->fau, sizeof(shader->fau));
++   /* The XFB variant's buffer strides size the strip/fan scratch and the
++    * per-draw offset increments (launch_xfb_v9). Without them a shader
++    * loaded from the cache captured nothing for those topologies. */
++   blob_copy_bytes(blob, shader->xfb_stride, sizeof(shader->xfb_stride));
+ 
+    switch (shader->info.stage) {
+    case MESA_SHADER_COMPUTE:
+@@ -4241,6 +4245,7 @@ panvk_shader_serialize_variant(struct vk_device *vk_dev,
+ {
+    blob_write_bytes(blob, &shader->info, sizeof(shader->info));
+    blob_write_bytes(blob, &shader->fau, sizeof(shader->fau));
++   blob_write_bytes(blob, shader->xfb_stride, sizeof(shader->xfb_stride));
+ 
+    switch (shader->info.stage) {
+    case MESA_SHADER_COMPUTE:
+-- 
+2.56.1
+

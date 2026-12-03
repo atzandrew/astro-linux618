@@ -1,0 +1,38 @@
+# Heaven/CTS launches on the Astro: start end name shots seconds result
+# 2026-12-03 black-rectangle bisect (back-filled; start times approximate)
+07:39:00	07:40:55	base	14	115	ok (3 rect)
+07:43:00	07:44:55	noafbc	25	115	ok (7 rect)
+07:46:00	07:47:40	nocrc	0	100	screenshots failed
+07:47:40	07:49:17	copygfx	0	97	screenshots failed
+07:53:00	07:55:01	nocache	30	121	ok (7 rect)
+07:55:30	07:57:43	nocrc	30	133	ok (5 rect)
+07:57:58	08:16:40	copygfx	0	1122	HUNG: spectacle stuck, panel on ~18 min, killed by hand
+08:18:36	08:19:01	sync	4	25	ok
+#	note	sync	-	-	above: all 4 shots were the LOADING screen (sync slows loading), inconclusive
+08:19:21	08:19:45	quickbase	4	24	ok
+#	note	quickbase	-	-	above: all 4 shots LOADING screen (load now >24 s), inconclusive; script now waits for the world-loaded log line
+08:20:19	08:20:53	base3	4	34	ok
+08:21:12	08:21:44	base3	4	32	ok
+08:21:58	08:22:40	base4	10	42	ok
+08:22:55	08:23:36	sync2	10	41	ok
+08:24:01	08:24:01	cts-clear-attachments-ds	-	0	
+08:24:15	08:24:16	cts-clear-ds-attachment	-	1	Pass         200 Skip         60 total        260 
+08:24:44	08:25:26	zreorder	10	42	ok
+08:25:35	08:26:16	znorp	10	41	ok
+08:26:27	08:27:08	znogeneral	10	41	ok
+#	note	system	-	-	added /usr/local/share/vulkan/explicit_layer.d/gfxr-test.json (GFXReconstruct capture layer, explicit)
+08:33:35	08:34:20	capture1	10	45	ok
+08:34:43	08:34:44	gfxr-replay-panvk	1	1	headless
+08:38:02	08:38:48	capture2	10	46	ok
+08:39:01	08:40:01	gfxr-replay-panvk2	244	60	headless rc=0
+08:40:57	08:45:17	gfxr-replay-lavapipe	8	260	headless
+08:48:44	08:49:01	draw-bisect	-	17	skip 139923 black=1.000 present
+08:49:01	08:49:19	draw-bisect	-	18	skip 140269 black=0.940 present
+08:49:19	08:49:37	draw-bisect	-	18	skip 140442 black=0.940 present
+08:49:37	08:49:55	draw-bisect	-	18	skip 140528 black=0.940 present
+08:49:55	08:50:13	draw-bisect	-	18	skip 140571 black=0.940 present
+08:50:13	08:50:31	draw-bisect	-	18	skip 140593 black=0.940 present
+08:50:31	08:50:49	draw-bisect	-	18	skip 140604 black=0.940 present
+08:50:49	08:51:08	draw-bisect	-	19	skip 140609 black=0.940 present
+08:51:08	08:51:27	draw-bisect	-	19	skip 140612 black=0.940 present
+08:51:27	08:51:46	draw-bisect	-	19	skip 140613 black=0.940 present

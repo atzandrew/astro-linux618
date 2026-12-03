@@ -48,6 +48,19 @@ build of our git tree (not a Debian package). Separate from gemini-debian's
 | `Containerfile` | Hydra | debian:trixie + Mesa build-deps (source from trixie-backports, libraries from trixie, as gemini-debian) |
 | `build-in-container.sh` | container | meson setup (first run), `ninja -k 0` (all errors in one log), install to `out/stage` |
 
+Other tooling in this folder:
+
+| Path | What |
+|---|---|
+| `patches/` | our 16 Mesa commits as `git am` patches (+ README to rebuild the tree), and the temporary Heaven debug hooks |
+| `cts/build-cts.sh`, `run-cts.sh`, `compare.py` | Vulkan CTS 1.4.7.1 + deqp-runner on Hydra; run a case list on the Astro; compare per case with FourFectVK's results |
+| `cts/triage.sh`, `qpa-images.py` | rerun one case per failure group with images/logs; extract PNGs from `.qpa` |
+| `bench/build-vkpeak.sh` | vkpeak (compute throughput) |
+| `bench/heaven-run.sh` | one guarded Heaven launch (waits for world load, screenshot timeouts, hard cap, panel off on exit, appends to the ledger) |
+| `bench/black-rects.py`, `png-black.py` | detect black rectangles in screenshots (Pillow / stdlib-only) |
+| `bench/build-gfxr.sh`, `skiptest.sh`, `draw-bisect.sh` | GFXReconstruct build; headless replay of the Heaven capture with skipped draws; draw bisect |
+| `bench/run-ledger.tsv` | every Heaven/CTS/replay launch on the Astro (copy of `/var/tmp/run-ledger.tsv`) |
+
 Outputs on Hydra: `~/Build/panvk-v9/out/build.log`,
 `~/Build/panvk-v9/out/stage/var/tmp/panvk-v9/`; incremental build dir
 `~/Build/panvk-v9/build/`.
@@ -70,11 +83,16 @@ Mesa +astro5 (GL, held) untouched.
   not confirmed), so Zink found no device. Harmless for everything else: our
   driver hides the G57 unless `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1` is set.
   Remove = delete the file.
+- `/usr/local/share/vulkan/explicit_layer.d/gfxr-test.json`: GFXReconstruct
+  capture layer (built in `/var/tmp/gfxr`), explicit, so only loaded when an
+  app asks for `VK_LAYER_LUNARG_gfxreconstruct`. Same Box64 loader reason.
+  Remove = delete the file.
 
 Removal of everything else = delete `/var/tmp/panvk-*`, `/var/tmp/cts`,
-`/var/tmp/heaven*`, `/var/tmp/bench`.
+`/var/tmp/heaven*`, `/var/tmp/bench`, `/var/tmp/gfxr*`, `/var/tmp/hab-*`,
+`/var/tmp/skiptest`, `/var/tmp/run-ledger.tsv`.
 
-## Mesa tree changes (on top of b105e70, uncommitted)
+## Mesa tree changes (on top of b105e70; exported as `patches/`)
 
 Private local work, never submitted to Mesa, so Mesa's in-tree AGENTS.md
 contribution rules don't apply (user, 2026-12-02); `src/asahi` stays
@@ -250,7 +268,31 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   `tessellation.misc_draw.tess_factor_barrier_bug`; the 128 crashes are the
   one remaining compact-IO assertion in `clipping.user_defined.*`).
 
-## Where things stand (2026-12-03 03:00)
+- 2026-12-03 08:00-09:30: **Heaven black rectangles, investigation.**
+  First 16 launches flipped switches (AFBC, CRC, cache, sync, Zink
+  noreorder/norp/nogeneral): all still showed rectangles, cause unknown
+  (lesson: capture first). Then capture/replay (`bench/build-gfxr.sh`,
+  GFXReconstruct 1.0.4): one capture launch with
+  `PANVK_NO_HOST_IMAGE_COPY=1` (GFXR 1.0.4 records `pHostPointer` but not
+  its data, so host-image-copy captures crash on replay; Mesa 026afdb) ->
+  `/var/tmp/gfxr-cap/heaven.gfxr`, 244 frames. Headless replay on PanVK:
+  black rectangles in 63 of 244 frames, deterministic. Replay on lavapipe:
+  frames 164-170 and 182 clean -> **PanVK bug**, not Zink/Box64/Heaven.
+  Frame 182 (`gfxrecon-convert` JSON): deferred renderer, 49 dynamic-rendering
+  passes, all with full-size render areas; lighting passes use no partial
+  scissors. Rectangle edges are at multiples of 16 px (+-2 px post blur):
+  **whole 16x16 tiles**. Draw-skip bisect over frame 182 (debug hooks,
+  `bench/draw-bisect.sh`): no single draw removes them (skipping the 30
+  light volumes changes nothing); the black is already there after the
+  first half of the frame. Forcing colour preload ALWAYS
+  (`PANVK_PRELOAD_ALWAYS`, `patches/debug-hooks-heaven.diff`) changed
+  nothing, i.e. probably no colour preload is emitted at all for the
+  affected pass. Next: log per render pass the load ops vs the preload
+  decisions (`cmd_get_frame_shaders`, `pan_fb_load_shader_key_fill`) in a
+  replay of frame 182 and compare with the capture's 49 passes.
+  Run count and timing: `bench/run-ledger.tsv`.
+
+## Where things stand (2026-12-03 03:00, updated 09:30)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (10.88 FPS 720p Medium),
 CTS: FourFectVK's list at parity with their kbase results (assertions off),
@@ -260,7 +302,8 @@ Open, in rough priority order:
 1. ~~XFB winding/resume~~: fixed 2026-12-03 (shader-cache strides, above).
 2. ~~Multi-viewport scissor~~ fixed 2026-12-03 (empty scissor off-by-one); was: Multi-viewport scissor (`extended_dynamic_state.*.2_scissors_switch_clean`,
    GS writes `gl_ViewportIndex`, libpoly + per-viewport replay).
-3. Heaven's occasional black rectangle (not scissored clears; maybe
+3. Heaven's black rectangles: PanVK bug, whole 16x16 tiles, replayable
+   headless (see log 08:00-09:30); next step there. Was: (not scissored clears; maybe
    occlusion queries/conditional rendering or a specific post effect).
 4. Remaining assertion paths: compact IO in clipping tess/geom cases (all
    140 crashes of the assertion build),

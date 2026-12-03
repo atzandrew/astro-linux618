@@ -1,0 +1,59 @@
+From e71ad50376c7255feeb4399f8bc32df8b72c3305 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 07:38:33 -0800
+Subject: [PATCH 15/16] panvk/jm: encode empty scissors as min > max
+
+The scissor maximum is inclusive. When the viewport and scissor do not overlap, max == min was kept as is and drew a one-pixel column or row (CTS pipeline.*.extended_dynamic_state.*.2_scissors_switch_clean: two viewports with swapped scissors, a 1-px column at x = 32). Use min 1 / max 0 for an empty intersection, as gallium does with [1, 1), in both the v9 job SCISSOR section and the viewport descriptor.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 26 +++++++++++++++++-----
+ 1 file changed, 20 insertions(+), 6 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 9679e4c..bd262d5 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -781,9 +781,15 @@ panvk_emit_viewport(struct panvk_cmd_buffer *cmdbuf,
+    maxx = MIN2(scissor->offset.x + scissor->extent.width, maxx);
+    maxy = MIN2(scissor->offset.y + scissor->extent.height, maxy);
+ 
+-   /* Make sure we don't end up with a max < min when width/height is 0 */
+-   maxx = maxx > minx ? maxx - 1 : maxx;
+-   maxy = maxy > miny ? maxy - 1 : maxy;
++   /* Maximum is inclusive; an empty scissor is min > max (see the v9
++    * SCISSOR section below), not a one-pixel one. */
++   if (maxx <= minx || maxy <= miny) {
++      minx = miny = 1;
++      maxx = maxy = 0;
++   } else {
++      maxx--;
++      maxy--;
++   }
+ 
+    /* Clamp viewport scissor to valid range */
+    minx = CLAMP(minx, 0, UINT16_MAX);
+@@ -3009,9 +3015,17 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+             maxy = MIN2(maxy, (int64_t)MAX2(v->y, v->y + v->height));
+          }
+ 
+-         /* Maximum is inclusive. */
+-         maxx = maxx > minx ? maxx - 1 : maxx;
+-         maxy = maxy > miny ? maxy - 1 : maxy;
++         /* Maximum is inclusive. An empty intersection (e.g. a viewport
++          * and a scissor that do not overlap) must stay empty: min > max
++          * draws nothing, like gallium's [1, 1). Keeping max == min here
++          * left a one-pixel column or row. */
++         if (maxx <= minx || maxy <= miny) {
++            minx = miny = 1;
++            maxx = maxy = 0;
++         } else {
++            maxx--;
++            maxy--;
++         }
+ 
+          cfg.scissor_minimum_x = CLAMP(minx, 0, UINT16_MAX);
+          cfg.scissor_minimum_y = CLAMP(miny, 0, UINT16_MAX);
+-- 
+2.56.1
+

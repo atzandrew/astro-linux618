@@ -1,0 +1,45 @@
+From a314705c47bc6230a1e729b872bcf3ec92e16c68 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 01:05:09 -0800
+Subject: [PATCH 06/16] nir/divergence: handle the libpoly intrinsics and
+ provoking_last
+
+The per-draw libpoly system values (vertex/geometry/tess param buffers, input topology, index size, VS outputs, statistics query address) and load_provoking_last are uniform; ro_to_rw_poly is as divergent as its address. PanVK's v9 geometry/tessellation path reaches divergence analysis with them, which asserted on every such shader.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/compiler/nir/nir_divergence_analysis.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/src/compiler/nir/nir_divergence_analysis.c b/src/compiler/nir/nir_divergence_analysis.c
+index d45de5b..0ee47ad 100644
+--- a/src/compiler/nir/nir_divergence_analysis.c
++++ b/src/compiler/nir/nir_divergence_analysis.c
+@@ -401,6 +401,14 @@ visit_intrinsic(nir_intrinsic_instr *instr, struct divergence_state *state)
+    case nir_intrinsic_load_ttmp_register_amd:
+    case nir_intrinsic_load_scalar_arg_amd:
+    case nir_intrinsic_load_ro_sink_address_poly:
++   case nir_intrinsic_load_vertex_param_buffer_poly:
++   case nir_intrinsic_load_geometry_param_buffer_poly:
++   case nir_intrinsic_load_tess_param_buffer_poly:
++   case nir_intrinsic_load_input_topology_poly:
++   case nir_intrinsic_load_index_size_poly:
++   case nir_intrinsic_load_vs_outputs_poly:
++   case nir_intrinsic_load_stat_query_address_poly:
++   case nir_intrinsic_load_provoking_last:
+    case nir_intrinsic_load_frame_arg_pan:
+    case nir_intrinsic_load_noperspective_varyings_pan:
+    case nir_intrinsic_load_multisampled_pan:
+@@ -508,6 +516,9 @@ visit_intrinsic(nir_intrinsic_instr *instr, struct divergence_state *state)
+       assert(stage == MESA_SHADER_FRAGMENT);
+       is_divergent |= !(options & nir_divergence_single_prim_per_subgroup);
+       break;
++   case nir_intrinsic_ro_to_rw_poly:
++      is_divergent = src_divergent(instr->src[0], state);
++      break;
+    case nir_intrinsic_load_output:
+       is_divergent = src_divergent(instr->src[0], state);
+       switch (stage) {
+-- 
+2.56.1
+

@@ -1,0 +1,45 @@
+From 87bc7143a48b099083e963398345760ec9697546 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 01:05:09 -0800
+Subject: [PATCH 07/16] panvk: mediump IO lowering for VS/FS only; TES takes
+ its HW variant
+
+pan_nir_lower_mediump_io only handles VS outputs and FS inputs, but on JM the libpoly geometry/tessellation stages also go through panvk_lower_nir_io. The TES has SW and XFB variants on v9, so panvk_shader_only_variant() asserted; take the HW variant explicitly. Release builds already behaved this way.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_vX_shader.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 9480ea2..9ce3b7d 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -2137,7 +2137,11 @@ panvk_lower_nir_io(nir_shader *nir)
+     */
+    NIR_PASS(_, nir, nir_opt_constant_folding);
+ 
+-   pan_nir_lower_mediump_io(nir);
++   /* pan_nir_lower_mediump_io only knows VS outputs and FS inputs; the
++    * geometry/tessellation stages (libpoly) come through here too on JM. */
++   if (nir->info.stage == MESA_SHADER_VERTEX ||
++       nir->info.stage == MESA_SHADER_FRAGMENT)
++      pan_nir_lower_mediump_io(nir);
+ }
+ 
+ #if PAN_ARCH == 9
+@@ -3242,8 +3246,10 @@ panvk_compile_shader(struct panvk_device *dev,
+    }
+ 
+    case MESA_SHADER_TESS_EVAL: {
++      /* The hardware variant; on v9 the TES also has SW and XFB variants,
++       * which are filled in explicitly below. */
+       struct panvk_shader_variant *variant =
+-         (struct panvk_shader_variant *)panvk_shader_only_variant(shader);
++         (struct panvk_shader_variant *)panvk_shader_hw_variant(shader);
+       nir_shader *nir = info->nir;
+ 
+       shader->tess.info.ccw = nir->info.tess.ccw;
+-- 
+2.56.1
+

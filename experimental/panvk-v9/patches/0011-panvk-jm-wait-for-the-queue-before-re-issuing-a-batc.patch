@@ -1,0 +1,33 @@
+From f901ffbae904829d61b50966fc443d1fd942b3a2 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 07:12:05 -0800
+Subject: [PATCH 11/16] panvk/jm: wait for the queue before re-issuing a batch
+
+A SIMULTANEOUS_USE command buffer can be resubmitted while the GPU still runs the previous submission, and re-issuing rewrites its job descriptors in place (CTS draw_indirect_counter_resubmit submits 16 times back to back). FourFectVK's kbase queue waits here too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index 99b3473..a2f56b1 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -97,6 +97,13 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+ 
+    /* Reset the batch if it's already been issued */
+    if (batch->issued) {
++      /* A command buffer recorded with SIMULTANEOUS_USE can be submitted
++       * again while the GPU still runs the previous submission, and the
++       * resets below rewrite its job descriptors in place. Submissions on
++       * this queue complete in order, so wait for the last one first. */
++      if (drmSyncobjWait(dev->drm_fd, &queue->sync, 1, INT64_MAX, 0, NULL))
++         return vk_device_set_lost(&dev->vk, "re-issue wait failed: %m");
++
+       util_dynarray_foreach(&batch->jobs, void *, job)
+          memset((*job), 0, 4 * 4);
+ 
+-- 
+2.56.1
+

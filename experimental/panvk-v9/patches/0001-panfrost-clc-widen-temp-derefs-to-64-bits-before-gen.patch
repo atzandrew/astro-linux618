@@ -1,0 +1,94 @@
+From e55397990b84b367fe7e046d8ead25c3c2672c2d Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Wed, 2 Dec 2026 22:38:54 -0800
+Subject: [PATCH 01/16] panfrost/clc: widen temp derefs to 64 bits before
+ generic explicit IO
+
+nir_precompiled_build_variant() builds each libpan kernel as
+MESA_SHADER_COMPUTE, where nir_get_ptr_bitsize() is 32, while the code
+inlined from the CL library has 64-bit derefs. Variables created in the
+variant afterwards (nir_split_struct_vars on the libpoly tessellator's
+local TESS_FACTOR_CONTEXT array) got 32-bit derefs, and the 62-bit
+generic nir_lower_explicit_io asserted in nir_build_addr_iadd
+(addr->bit_size == 64) for every arch.
+
+Widen non-cast function/shader temp derefs and their array indices to
+64 bits before both generic explicit-IO lowerings in the variant loop.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/clc/pan_compile.c                | 38 +++++++++++++++++++
+ ...gpu_queue.c => panvk_vX_gpu_queue_kbase.c} |  0
+ 2 files changed, 38 insertions(+)
+ rename src/panfrost/vulkan/jm/{panvk_vX_gpu_queue.c => panvk_vX_gpu_queue_kbase.c} (100%)
+
+diff --git a/src/panfrost/clc/pan_compile.c b/src/panfrost/clc/pan_compile.c
+index 4d68af9..2e5ef1f 100644
+--- a/src/panfrost/clc/pan_compile.c
++++ b/src/panfrost/clc/pan_compile.c
+@@ -52,6 +52,42 @@ get_compiler_options(unsigned arch)
+    return &bifrost_nir_options_v6;
+ }
+ 
++/* Variants are built as MESA_SHADER_COMPUTE, where nir_get_ptr_bitsize() is
++ * 32, but the code inlined from the CL library has 64-bit derefs. Variables
++ * created inside the variant (e.g. nir_split_struct_vars on a local struct
++ * array, as in the libpoly tessellator) get 32-bit derefs, which the 62-bit
++ * generic explicit-IO lowering below cannot take. Make all temp derefs
++ * 64-bit (array indices included) before that lowering.
++ */
++static bool
++widen_temp_deref(nir_builder *b, nir_instr *instr, void *data)
++{
++   if (instr->type != nir_instr_type_deref)
++      return false;
++
++   nir_deref_instr *deref = nir_instr_as_deref(instr);
++   if (deref->deref_type == nir_deref_type_cast || deref->def.bit_size == 64 ||
++       !(deref->modes & (nir_var_function_temp | nir_var_shader_temp)))
++      return false;
++
++   deref->def.bit_size = 64;
++
++   if (deref->deref_type == nir_deref_type_array ||
++       deref->deref_type == nir_deref_type_ptr_as_array) {
++      b->cursor = nir_before_instr(instr);
++      nir_src_rewrite(&deref->arr.index, nir_u2u64(b, deref->arr.index.ssa));
++   }
++
++   return true;
++}
++
++static bool
++widen_temp_derefs(nir_shader *s)
++{
++   return nir_shader_instructions_pass(s, widen_temp_deref,
++                                       nir_metadata_control_flow, NULL);
++}
++
+ /* Standard optimization loop */
+ static void
+ optimize(nir_shader *nir)
+@@ -422,6 +458,7 @@ main(int argc, const char **argv)
+           * different address formats inside shaders */
+          NIR_PASS(_, s, nir_opt_deref);
+          NIR_PASS(_, s, nir_lower_vars_to_ssa);
++         NIR_PASS(_, s, widen_temp_derefs);
+          NIR_PASS(_, s, nir_lower_explicit_io,
+                   nir_var_shader_temp | nir_var_function_temp |
+                      nir_var_mem_shared | nir_var_mem_global,
+@@ -440,6 +477,7 @@ main(int argc, const char **argv)
+ 
+          NIR_PASS(_, s, nir_opt_deref);
+          NIR_PASS(_, s, nir_lower_vars_to_ssa);
++         NIR_PASS(_, s, widen_temp_derefs);
+          NIR_PASS(_, s, nir_lower_explicit_io,
+                   nir_var_shader_temp | nir_var_function_temp |
+                      nir_var_mem_shared | nir_var_mem_global,
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue_kbase.c
+similarity index 100%
+rename from src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+rename to src/panfrost/vulkan/jm/panvk_vX_gpu_queue_kbase.c
+-- 
+2.56.1
+

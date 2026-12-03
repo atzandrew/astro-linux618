@@ -1,0 +1,33 @@
+From 7e4d25dc2bef29e89db5cc070cb0be20b6b7e393 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Wed, 2 Dec 2026 22:38:55 -0800
+Subject: [PATCH 02/16] panfrost/libpan: single-thread tess prefix sum on all
+ JM archs
+
+The generic panlib_prefix_sum_tess uses a 1024-thread workgroup and a
+scan that assumes 32-wide subgroups, which holds on no Job Manager GPU
+(Bifrost warps are 4/8 wide, Mali-G57 16), and it fails the Bifrost
+packer on v6/v7 (BIFROST_LIMITED_CLPER). Use the single-thread scan
+FourFectVK added for v9 on v6 and v7 too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/libpan/tessellation.cl | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/panfrost/libpan/tessellation.cl b/src/panfrost/libpan/tessellation.cl
+index 2cf8d45..46b96f7 100644
+--- a/src/panfrost/libpan/tessellation.cl
++++ b/src/panfrost/libpan/tessellation.cl
+@@ -63,7 +63,7 @@ panlib_tess_quad(constant struct poly_tess_params *p,
+ #endif
+ }
+ 
+-#if PAN_ARCH == 9
++#if PAN_ARCH <= 9
+ /* PATCH v9: the generic version below uses a 1024-thread workgroup and a scan
+  * that assumes 32-wide subgroups. Mali-G57 allows 512 threads per workgroup
+  * and has 16-wide subgroups, so the job never completes (the vertex/tiler
+-- 
+2.56.1
+
