@@ -16,7 +16,7 @@ OPTS=(--prefix="$PREFIX" --libdir=lib --buildtype=debugoptimized
       -Dgallium-drivers= -Dplatforms=wayland,x11
       -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Degl=disabled
       -Dglx=disabled -Dgbm=disabled -Dvideo-codecs= -Dvulkan-layers=
-      -Dbuild-tests=false)
+      -Dbuild-tests=false ${EXTRA:-})
 # Older trees choose the kernel interfaces; current Mesa main has no such
 # option (it builds them all).
 if grep -q "'panfrost-kmds'" /src/meson.options; then

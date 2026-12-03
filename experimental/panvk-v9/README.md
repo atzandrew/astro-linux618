@@ -54,9 +54,25 @@ Outputs on Hydra: `~/Build/panvk-v9/out/build.log`,
 
 ## On the Astro
 
-Not installed system-wide. Test prefix under `/var/tmp/panvk-v9`, used with
-`VK_ICD_FILENAMES=/var/tmp/panvk-v9/.../panfrost_icd.aarch64.json`. Removal =
-delete the directory. Mesa +astro5 (GL, held) untouched.
+Driver in `/var/tmp/panvk-v9` (assertions on, the development build) and
+`/var/tmp/panvk-v9-ndebug` (`VARIANT=ndebug`); t70 in `/var/tmp/panvk-t70`.
+Every run needs `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1` (v9 is gated like
+upstream's experimental archs) and normally
+`VK_ICD_FILENAMES=/var/tmp/panvk-<variant>/share/vulkan/icd.d/panfrost_icd.aarch64.json`.
+Mesa +astro5 (GL, held) untouched.
+
+**System changes on the Astro (2026-12-03, user approved):**
+- `apt install box64 dolphin-emu` (Debian 0.3.4 / 2503; 19 packages, no
+  upgrades, Mesa holds intact).
+- `/usr/local/share/vulkan/icd.d/panvk-v9-test.json` (copy of the
+  `/var/tmp/panvk-v9` manifest). Needed under Box64: there the Vulkan loader
+  ignores `VK_ICD_FILENAMES` and `~/.local/share` (secure-getenv mode, cause
+  not confirmed), so Zink found no device. Harmless for everything else: our
+  driver hides the G57 unless `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1` is set.
+  Remove = delete the file.
+
+Removal of everything else = delete `/var/tmp/panvk-*`, `/var/tmp/cts`,
+`/var/tmp/heaven*`, `/var/tmp/bench`.
 
 ## Mesa tree changes (on top of b105e70, uncommitted)
 
@@ -134,6 +150,39 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   fine (1.3.368), vkcube 300 frames but 295 `js fault, js=1,
   DATA_INVALID_FAULT` (vertex/tiler job, bad descriptor) in the kernel log.
   Untested on hardware by its author (drm-shim only).
+
+- 2026-12-02: **CTS** (`cts/`: VK-GL-CTS vulkan-cts-1.4.7.1 deqp-vk +
+  deqp-runner 0.24.0, built on Hydra, run on the Astro with 4 jobs).
+  FourFectVK's 5,658-case list (`evidence/validation/api-2026-10-26/cts`),
+  compared per case with their kbase G57 MC2 results (`cts/compare.py`):
+  - assertions on (dev build): 2,268 Pass / 1,888 Skip / 1,438 Crash /
+    63 Fail. Every crash was an assertion FourFectVK's release builds compile
+    out (divergence analysis, mediump IO, LOAD_ATTR stage, TES variant,
+    compact GS inputs); fixed in Mesa a314705..b8ad81c.
+  - assertions off (`VARIANT=ndebug`, same source as their builds):
+    **3,707 Pass / 1,888 Skip / 63 Fail / 0 Crash, 215 s** (theirs 3,754 /
+    1,890 / 14, 937 s). All 14 of their fails pass here. Pass->Fail: 62
+    `transform_feedback.simple` (`winding_*` for strip/fan/adjacency, which
+    go through `panlib_xfb_expand`; `resume_*`, from CTS's June 2026
+    "resubmitting cmd buf with xfb" tests; `maintenance5`) and
+    `tessellation.misc_draw.tess_factor_barrier_bug`. XFB jobs are chained
+    with JM barriers (checked), CTS winding tests unchanged since early 2026:
+    cause open, needs a failing case's images.
+- 2026-12-03: **Unigine Heaven 4.0** (x86-64 Linux) runs via Box64 -> Zink ->
+  PanVK: Heaven needs GL 3.2, panfrost GL is 3.1 (`GLXBadFBConfig`), Zink on
+  PanVK gives 3.2 with geometry shaders and tessellation. Phoronix mode
+  (`-extern_define PHORONIX,...`), 1280x720 windowed, Medium, tessellation
+  off: **10.88 FPS** (2,845 frames / 261.6 s), 0 GPU faults. Mostly correct
+  picture (screenshots), but some frames show a black axis-aligned
+  rectangle (user also saw black effects). No Zink missing-feature
+  warnings. Scissored clears pass in CTS (4,560 sampled
+  `api.image_clearing` cases), cause open.
+- 2026-12-03: clear/scissor CTS (5,335 cases): after fixes, 24 real
+  failures `pipeline.*.extended_dynamic_state.*.2_scissors_switch_clean`:
+  2 viewports selected by a geometry shader writing `gl_ViewportIndex`,
+  scissors swapped so nothing should draw; we draw. Path: libpoly GS +
+  FourFectVK's per-viewport replay (`lower_gs_viewport_writes`, jm draw
+  `vp_count` loop).
 
 ## Related work (checked 2026-12-02)
 
