@@ -1,0 +1,15 @@
+# Build image for the PanVK v9 experiment: debian:trixie + Mesa's build
+# dependencies, resolved as gemini-debian's Mesa package build does (source
+# from trixie-backports, libraries from trixie, so the result runs against the
+# Astro's trixie libraries). Built once by build.sh as `panvk-v9-build`.
+FROM docker.io/library/debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
+ && printf 'Types: deb deb-src\nURIs: http://deb.debian.org/debian\nSuites: trixie-backports\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' \
+      > /etc/apt/sources.list.d/backports.sources \
+ && apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends ca-certificates ninja-build meson pkg-config >/dev/null \
+ && apt-get install -y -qq -t trixie-backports directx-headers-dev >/dev/null \
+ && apt-get build-dep -y -qq mesa/trixie-backports >/dev/null \
+ && apt-get install -y -qq --no-install-recommends vulkan-tools >/dev/null \
+ && rm -rf /var/lib/apt/lists/*

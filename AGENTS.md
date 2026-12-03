@@ -413,3 +413,4 @@ SSH-only (Astro 10.15.21.1 leases the host 10.15.21.2, no router/DNS/NAT).
 | `tools/cpufreq-tests/` | c-test.sh (steps/stress), vfcheck.c (undervolt sampler), fttrans.py |
 | `tools/frame-pacing/` | astro-frametrace + analysis, feeders, gpufill.c, tetime.c |
 | `backup/` | P0 partition backups (gitignored, never pushed) |
+| `experimental/` | unsupported ports/prototypes (one subfolder each, README per experiment; nothing installed by default) |
