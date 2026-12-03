@@ -184,6 +184,64 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   FourFectVK's per-viewport replay (`lower_gs_viewport_writes`, jm draw
   `vp_count` loop).
 
+- 2026-12-03 02:19: **1-in-20 sample of the Vulkan mustpass**
+  (`mustpass/main/vk-default`, 84,672 of 1,693,423 cases, 75 min, assertion
+  build b8ad81c): **26,299 Pass / 58,293 Skip / 41 Fail / 28 Crash /
+  10 Timeout / 1 Warn**, i.e. 99.7% of the cases the driver supports pass.
+  Clusters: 23 `glsl.texture_functions.*offset*.mirrored_repeat` = **Arm
+  waiver 4936** (CTS waivers.xml; upstream `src/panfrost/ci/panvk-skips.txt`
+  skips them for all PanVK GPUs), not a bug; 13 XFB winding/resume; 12
+  clipping + 14 compact-IO asserts (stage changes, partly fixed); 11
+  dynamic-rendering/depth-stencil-resolve crashes (4 = stencil plane of a
+  non-stencil format in `panvk_vX_cmd_draw.c:594`, upstream code); 6
+  multiview crashes (fixed: f62fb01); 7 `spirv_assembly.constant_data`
+  timeouts (slow compiles in the assertion build?); 3 `wsi.wayland`
+  timeouts = artifact of the panel being off (no frame callbacks).
+  Rerun of the 77 non-WSI problems on f62fb01: 9 more pass, 3 XFB now flaky.
+- 2026-12-03: **compute was running on one shader core.** The v9 JM
+  `COMPUTE_JOB` payload left `task_axis`/`task_increment` at 0, so a dispatch
+  was one task on one core (gallium's GL JM compute has the same Z/1 split,
+  `pan_jm.c`; Brunux found it on MT8192). 25325ce uses the CSF heuristic.
+  vkpeak (`bench/build-vkpeak.sh`), 748 MHz pinned, off/on/off:
+  fp32 57.3 -> **180.5 GFLOPS** (~94% of the ~191 peak), fp32 vec4 46.5 ->
+  177.2, int32 21 -> 48 GIOPS, int8 dot 271 -> **721 GIOPS**, d2d copy
+  unchanged. CTS compute/subgroups/atomic_operations 1-in-5 (23,443 cases):
+  identical results, run time 257 -> 97 s. Default on;
+  `PANVK_JM_TASK_SPLIT=0` disables. vkpeak's int64 test hits panfrost's job
+  timeout (64-bit integer emulation; ~12 "gpu sched timeout" per run, both
+  modes); the fp32/int32/int8 figures are unaffected (timestamps checked).
+  No fp16 in vkpeak: `shaderFloat16` is not exposed on v9 (Brunux enables
+  it).
+- 2026-12-03: `cts/triage.sh` + `cts/qpa-images.py` (group failures, rerun a
+  representative with images, extract PNGs and kernel messages per group),
+  deployed in `/var/tmp/cts/bin`, not yet run on the open groups.
+
+- 2026-12-03 (last run): FourFectVK's list on the **assertion build** at
+  f62fb01: **3,565 Pass / 1,888 Skip / 140 Crash / 64 Fail** (first run of
+  the night: 2,268 / 1,438 Crash / 63). All 140 crashes are one assert
+  (`nir_validate` compact IO) in `clipping.user_defined.*` with tess/geom;
+  326 s, 2 GPU messages. Assertions off it is 3,707 Pass / 0 Crash (above).
+
+## Where things stand (2026-12-03 03:00)
+
+Working: vulkaninfo/vkcube, Heaven via Box64+Zink (10.88 FPS 720p Medium),
+CTS: FourFectVK's list at parity with their kbase results (assertions off),
+1-in-20 mustpass 99.7% of supported cases, compute at ~94% of peak.
+
+Open, in rough priority order:
+1. XFB `winding_*` (strip/fan/adjacency via `panlib_xfb_expand`) and
+   `resume_*`: run `cts/triage.sh` to get the captured data.
+2. Multi-viewport scissor (`extended_dynamic_state.*.2_scissors_switch_clean`,
+   GS writes `gl_ViewportIndex`, libpoly + per-viewport replay).
+3. Heaven's occasional black rectangle (not scissored clears; maybe
+   occlusion queries/conditional rendering or a specific post effect).
+4. Remaining assertion paths: compact IO in clipping tess/geom cases (all
+   140 crashes of the assertion build),
+   stencil plane in depth/stencil resolve, the 7 spirv constant_data
+   timeouts.
+5. Expose `shaderFloat16` on v9 (Brunux), then fp16 in vkpeak.
+6. Dolphin: waiting for game content / FIFO logs from the user.
+
 ## Related work (checked 2026-12-02)
 
 - [Brunux/libvulkan_panfrost](https://github.com/Brunux/libvulkan_panfrost):
