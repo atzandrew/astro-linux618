@@ -1,0 +1,31 @@
+From 87c25aee4d10b4e1bbc26313042a6b7c593a523b Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Fri, 4 Dec 2026 07:49:51 -0800
+Subject: [PATCH] panvk: JM batch overlap off by default
+
+Two Heaven DX11 (DXVK) runs with the overlap on hit a GPU hang on the
+vertex/tiler slot (gpu sched timeout, soft-stop failed, same job address
+both times); none in runs with it off. Keep it opt-in with
+PANVK_JM_OVERLAP=1 until the race is found.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index 001ceb4..a9e808a 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -619,7 +619,7 @@ panvk_per_arch(create_gpu_queue)(struct panvk_device *device,
+    }
+ 
+ #if PAN_ARCH == 9
+-   queue->overlap = debug_get_bool_option("PANVK_JM_OVERLAP", true);
++   queue->overlap = debug_get_bool_option("PANVK_JM_OVERLAP", false);
+    if (queue->overlap &&
+        (drmSyncobjCreate(device->drm_fd, DRM_SYNCOBJ_CREATE_SIGNALED,
+                          &queue->vtc_sync) ||
+-- 
+2.56.1
+

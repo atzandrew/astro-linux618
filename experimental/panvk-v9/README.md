@@ -465,6 +465,21 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     screenshots clean (lighting, bloom, fog, no black blocks), 0 GPU faults.
     The scripts now take the X display from the running Xwayland (it was
     :1 after this login; they assumed :0).
+  - **Heaven DX11 after the fixes (2026-12-04 05:23-06:10): GPU hang with
+    the overlap on.** Live run: `gpu sched timeout, js=1 ... Soft-stop
+    failed` 17 s in, no frames. Headless repro (`dxvk/hdx-virtual.sh`,
+    private KWin, no panel): overlap on, 1 of 2 full runs hung the same way,
+    same job address (0x1aa60e80); overlap off, 0 of 2 (and 0 in the two
+    DX11 runs on the old driver). Completed runs: overlap on 13.16 FPS,
+    overlap off 12.74 FPS (was 8.69). Separately, every DX11 run right after
+    a completed one stalled to the cap (with or without the overlap, with or
+    without a GPU timeout), so the Wine/DXVK setup has a stateful stall of
+    its own; open.
+  - **Overlap now off by default** (Mesa 87c25ae, patch 0025;
+    `PANVK_JM_OVERLAP=1` opts in) until the race is found. Replay, same
+    conditions (profiling off): old behaviour 9.69, new default (heap/2)
+    10.58 (+9%), with the overlap 12.17 (+26%). The earlier 10.17/11.16
+    figures were measured with panfrost profiling on, which raised them.
   - System state at the end: panfrost `profiling`=0 and `unstable_ioctls`=N
     (reset by the reboot), Astro on git-fdc914c (no debug hooks; they are in
     `patches/debug-hooks-fblog-dump.diff` and a Mesa stash). Panel-on
@@ -491,7 +506,7 @@ Open, in rough priority order:
 6. Dolphin: waiting for game content / FIFO logs from the user.
 7. DXVK: D3D11 (64- and 32-bit) runs, BC emulation works, Heaven DX11
    8.69 FPS vs Zink 10.72 (log 22:25); BC1-BC3 native (log 22:30).
-   Heaven DX11 not re-measured after the overnight fixes.
+   Heaven DX11 with the heap/2 budget: 12.74 FPS (overlap off).
    Host image copy for emulated BC done (log 22:40). Follow-up: newer
    Box64 for Wine >= 10.5.
 

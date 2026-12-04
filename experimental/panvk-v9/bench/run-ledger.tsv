@@ -110,3 +110,15 @@
 05:14:23	05:17:22	hv-new	-	179	rc=143 fps=- virtual
 05:17:40	05:17:44	live-zink	0	4	heaven-exited-loading
 05:17:57	05:22:40	live-zink	2	283	ok fps=13.1302
+05:23:23	05:33:25	hdx-live-dx	0	602	capped fps=-
+05:34:14	05:38:14	hdxv-ovl1	-	240	rc=124 fps=- gpu_faults=0 virtual
+05:38:14	05:42:14	hdxv-ovl0	-	240	rc=124 fps=- gpu_faults=0 virtual
+05:42:31	05:51:12	hdxv-ovl1-full1	-	521	rc=124 fps=- gpu_faults=1 virtual
+05:51:12	05:56:19	hdxv-ovl1-full2	-	307	rc=0 fps=13.1583 gpu_faults=0 virtual
+05:56:34	06:05:14	hdxv-ovl0-full1	-	520	rc=124 fps=- gpu_faults=0 virtual
+06:05:14	06:10:22	hdxv-ovl0-full2	-	308	rc=0 fps=12.7368 gpu_faults=0 virtual
+07:50:39	07:50:55	replay-default-ovloff	-	16	rc=0 headless
+07:51:00	07:51:16	replay-default-ovloff2	-	16	rc=0 headless
+07:51:16	07:51:32	replay-default-ovloff3	-	16	rc=0 headless
+07:52:00	07:52:18	replay-now-div8	-	18	rc=0 headless
+07:52:18	07:52:32	replay-now-ovl1	-	14	rc=0 headless
