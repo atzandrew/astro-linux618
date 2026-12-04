@@ -1,0 +1,33 @@
+From a2c51fe894e783f6bac61683e88a63acf6ed6690 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 22:36:21 -0800
+Subject: [PATCH 22/22] panvk: host image->image copies use each image's own
+ layout
+
+panvk_copy_image_to_image() took the source slice layout from the
+destination plane and the other way round; only images with identical
+layouts copied correctly.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_host_copy.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_host_copy.c b/src/panfrost/vulkan/panvk_host_copy.c
+index 72599ea..fb195f5 100644
+--- a/src/panfrost/vulkan/panvk_host_copy.c
++++ b/src/panfrost/vulkan/panvk_host_copy.c
+@@ -538,8 +538,8 @@ panvk_copy_image_to_image(struct panvk_image *dst,
+    assert(dst_plane_idx < PANVK_MAX_PLANES);
+    struct panvk_image_plane *src_plane = &src->planes[src_plane_idx];
+    struct panvk_image_plane *dst_plane = &dst->planes[dst_plane_idx];
+-   const struct pan_image_layout *src_plane_layout = &dst_plane->plane.layout;
+-   const struct pan_image_layout *dst_plane_layout = &src_plane->plane.layout;
++   const struct pan_image_layout *src_plane_layout = &src_plane->plane.layout;
++   const struct pan_image_layout *dst_plane_layout = &dst_plane->plane.layout;
+    const struct pan_image_slice_layout *src_slice_layout =
+       &src_plane_layout->slices[src_subres.mipLevel];
+    const struct pan_image_slice_layout *dst_slice_layout =
+-- 
+2.56.1
+

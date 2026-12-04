@@ -1,0 +1,225 @@
+From 8f257ccd92f348b698c1a96f08ed6efadd4b31c5 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 22:34:50 -0800
+Subject: [PATCH 21/22] panvk: host image copy for emulated BC formats
+
+Emulated BC formats were sampleable without HOST_IMAGE_TRANSFER, which
+VK_EXT_host_image_copy forbids when hostImageCopy is enabled
+(dEQP-VK.image.host_image_copy.query.optimal.bc*). Their raw plane is
+linear, so the generic host paths already move the blocks; after
+memory->image and image->image copies, decode the written region on the
+CPU into the decoded plane with the encoding of the bc/ compute decoders
+(util_format unpack via the linear twin, so sRGB stays encoded).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_host_copy.c       | 132 +++++++++++++++++++-
+ src/panfrost/vulkan/panvk_physical_device.c |   7 +-
+ 2 files changed, 134 insertions(+), 5 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_host_copy.c b/src/panfrost/vulkan/panvk_host_copy.c
+index e360343..72599ea 100644
+--- a/src/panfrost/vulkan/panvk_host_copy.c
++++ b/src/panfrost/vulkan/panvk_host_copy.c
+@@ -14,6 +14,8 @@
+ #include "vk_util.h"
+ 
+ #include "util/cache_ops.h"
++#include "util/format/u_format.h"
++#include "util/half_float.h"
+ 
+ struct image_params {
+    struct panvk_image *img;
+@@ -300,6 +302,117 @@ image_sync_subres(struct panvk_image *img, void *plane_cpu_ptr,
+    }
+ }
+ 
++/* BC emulation: the GPU samples the decoded plane, which the device-side
++ * copies refresh with a compute decode (panvk_vX_cmd_meta.c). Host copies
++ * write the raw blocks on the CPU, so decode the written region here too,
++ * with the same encoding as the bc/ shaders: RGBA8 for BC1-BC3/BC7 (sRGB
++ * stays encoded), RG16 unorm/snorm for BC4/BC5 (G = 0 for BC4), RGBA16F
++ * for BC6H. Regions are block-aligned or reach the mip edge (spec). */
++static void
++bc_host_decode(struct panvk_image *img, void *bo_cpu,
++               const VkImageSubresourceLayers *subres, VkOffset3D offset,
++               VkExtent3D extent, bool whole_subresource)
++{
++   const unsigned level = subres->mipLevel;
++   const VkExtent3D mip = vk_image_mip_level_extent(&img->vk, level);
++   if (whole_subresource) {
++      offset = (VkOffset3D){0, 0, 0};
++      extent = mip;
++   }
++
++   const struct panvk_image_plane *raw = &img->planes[0];
++   const struct panvk_image_plane *dec = &img->bc_decoded;
++   const struct pan_image_slice_layout *rsl = &raw->plane.layout.slices[level];
++   const struct pan_image_slice_layout *dsl = &dec->plane.layout.slices[level];
++   const enum pipe_format pfmt =
++      util_format_linear(vk_format_to_pipe_format(img->vk.format));
++   const VkFormat dec_fmt = panvk_bc_decoded_format(img->vk.format);
++   const unsigned blk_B = util_format_get_blocksize(pfmt);
++   const bool rgba8 = dec_fmt == VK_FORMAT_R8G8B8A8_UNORM ||
++                      dec_fmt == VK_FORMAT_R8G8B8A8_SRGB;
++   const bool half = dec_fmt == VK_FORMAT_R16G16B16A16_SFLOAT;
++   const bool snorm = dec_fmt == VK_FORMAT_R16G16_SNORM;
++   const bool bc4 = img->vk.format == VK_FORMAT_BC4_UNORM_BLOCK ||
++                    img->vk.format == VK_FORMAT_BC4_SNORM_BLOCK;
++
++   const unsigned x0 = offset.x & ~3u, y0 = offset.y & ~3u;
++   const unsigned x1 = MIN2(offset.x + extent.width, mip.width);
++   const unsigned y1 = MIN2(offset.y + extent.height, mip.height);
++   if (x1 <= x0 || y1 <= y0)
++      return;
++   const unsigned w = ALIGN_POT(x1, 4) - x0;
++
++   const bool is_3d = img->vk.image_type == VK_IMAGE_TYPE_3D;
++   const unsigned layers =
++      is_3d ? 1 : vk_image_subresource_layer_count(&img->vk, subres);
++   const unsigned z0 = is_3d ? offset.z : 0;
++   const unsigned zn = is_3d ? extent.depth : 1;
++
++   float *tmp = malloc((size_t)w * 4 * 4 * sizeof(float));
++   if (!tmp)
++      return;
++
++   for (unsigned l = 0; l < layers; l++) {
++      const unsigned layer = (is_3d ? 0 : subres->baseArrayLayer) + l;
++      for (unsigned z = z0; z < z0 + zn; z++) {
++         const uint8_t *rbase = (const uint8_t *)bo_cpu + raw->mem_offset +
++            rsl->offset_B + (uint64_t)layer * raw->plane.layout.array_stride_B +
++            (uint64_t)z * rsl->tiled_or_linear.surface_stride_B;
++         uint8_t *dbase = (uint8_t *)bo_cpu + dec->mem_offset + dsl->offset_B +
++            (uint64_t)layer * dec->plane.layout.array_stride_B +
++            (uint64_t)z * dsl->tiled_or_linear.surface_stride_B;
++
++         for (unsigned y = y0; y < y1; y += 4) {
++            const uint8_t *src = rbase +
++               (uint64_t)(y / 4) * rsl->tiled_or_linear.row_stride_B +
++               (x0 / 4) * blk_B;
++            const unsigned rows = MIN2(4, y1 - y);
++
++            if (rgba8) {
++               util_format_unpack_rgba_8unorm_rect(
++                  pfmt, tmp, w * 4, src, rsl->tiled_or_linear.row_stride_B, w, 4);
++               for (unsigned r = 0; r < rows; r++)
++                  memcpy(dbase + (uint64_t)(y + r) * dsl->tiled_or_linear.row_stride_B +
++                            x0 * 4,
++                         (uint8_t *)tmp + r * w * 4, (x1 - x0) * 4);
++               continue;
++            }
++
++            util_format_unpack_rgba_rect(pfmt, tmp, w * 16, src,
++                                         rsl->tiled_or_linear.row_stride_B, w, 4);
++            for (unsigned r = 0; r < rows; r++) {
++               uint8_t *drow = dbase +
++                  (uint64_t)(y + r) * dsl->tiled_or_linear.row_stride_B;
++               for (unsigned x = x0; x < x1; x++) {
++                  const float *px = tmp + (r * w + (x - x0)) * 4;
++                  if (half) {
++                     uint16_t *d = (uint16_t *)(drow + x * 8);
++                     for (unsigned c = 0; c < 4; c++)
++                        d[c] = _mesa_float_to_half(px[c]);
++                  } else if (snorm) {
++                     int16_t *d = (int16_t *)(drow + x * 4);
++                     d[0] = lroundf(CLAMP(px[0], -1.0f, 1.0f) * 32767.0f);
++                     d[1] = bc4 ? 0 : lroundf(CLAMP(px[1], -1.0f, 1.0f) * 32767.0f);
++                  } else {
++                     uint16_t *d = (uint16_t *)(drow + x * 4);
++                     d[0] = lroundf(CLAMP(px[0], 0.0f, 1.0f) * 65535.0f);
++                     d[1] = bc4 ? 0 : lroundf(CLAMP(px[1], 0.0f, 1.0f) * 65535.0f);
++                  }
++               }
++            }
++         }
++      }
++
++      /* Make the decoded texels GPU-visible. */
++      const uint64_t doff = dec->mem_offset + dsl->offset_B +
++                            (uint64_t)layer * dec->plane.layout.array_stride_B;
++      pan_kmod_queue_bo_map_sync(dec->mem->bo, doff, (uint8_t *)bo_cpu + doff,
++                                 dsl->size_B, PAN_KMOD_BO_SYNC_CPU_CACHE_FLUSH);
++   }
++
++   free(tmp);
++}
++
+ VKAPI_ATTR VkResult VKAPI_CALL
+ panvk_CopyMemoryToImage(VkDevice device, const VkCopyMemoryToImageInfo *info)
+ {
+@@ -315,7 +428,9 @@ panvk_CopyMemoryToImage(VkDevice device, const VkCopyMemoryToImageInfo *info)
+       uint8_t p =
+          panvk_plane_index(dst, info->pRegions[i].imageSubresource.aspectMask);
+ 
+-      result = mmap_plane(dst, p, PROT_WRITE, dst_cpu);
++      result = mmap_plane(dst, p,
++                          dst->bc_emul ? PROT_READ | PROT_WRITE : PROT_WRITE,
++                          dst_cpu);
+       if (result != VK_SUCCESS)
+          goto out_unmap;
+ 
+@@ -323,6 +438,11 @@ panvk_CopyMemoryToImage(VkDevice device, const VkCopyMemoryToImageInfo *info)
+                                  &info->pRegions[i], info->flags);
+       image_sync_subres(dst, dst_cpu[p], &info->pRegions[i].imageSubresource,
+                         PAN_KMOD_BO_SYNC_CPU_CACHE_FLUSH);
++      if (dst->bc_emul)
++         bc_host_decode(dst, dst_cpu[p], &info->pRegions[i].imageSubresource,
++                        info->pRegions[i].imageOffset,
++                        info->pRegions[i].imageExtent,
++                        info->flags & VK_HOST_IMAGE_COPY_MEMCPY_BIT);
+    }
+ 
+ out_unmap:
+@@ -574,7 +694,9 @@ panvk_CopyImageToImage(VkDevice device, const VkCopyImageToImageInfo *info)
+       u_foreach_bit(a, info->pRegions[i].dstSubresource.aspectMask) {
+          uint8_t dst_p = panvk_plane_index(dst, 1 << a);
+ 
+-         result = mmap_plane(dst, dst_p, PROT_WRITE, dst_cpu);
++         result = mmap_plane(dst, dst_p,
++                             dst->bc_emul ? PROT_READ | PROT_WRITE : PROT_WRITE,
++                             dst_cpu);
+          if (result != VK_SUCCESS)
+             goto out_unmap;
+       }
+@@ -633,6 +755,12 @@ panvk_CopyImageToImage(VkDevice device, const VkCopyImageToImageInfo *info)
+          image_sync_subres(dst, dst_cpu[dst_p],
+                            &info->pRegions[i].dstSubresource,
+                            PAN_KMOD_BO_SYNC_CPU_CACHE_FLUSH);
++         if (dst->bc_emul)
++            bc_host_decode(dst, dst_cpu[dst_p],
++                           &info->pRegions[i].dstSubresource,
++                           info->pRegions[i].dstOffset,
++                           info->pRegions[i].extent,
++                           info->flags & VK_HOST_IMAGE_COPY_MEMCPY_BIT);
+       }
+    }
+ 
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index c104b64..0c2be9c 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -2005,7 +2005,9 @@ get_image_plane_format_features(struct panvk_physical_device *physical_device,
+                  VK_FORMAT_FEATURE_2_TRANSFER_DST_BIT |
+                  VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT |
+                  VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+-                 VK_FORMAT_FEATURE_2_BLIT_SRC_BIT;
++                 VK_FORMAT_FEATURE_2_BLIT_SRC_BIT |
++                 /* Host copies decode on the CPU (panvk_host_copy.c). */
++                 VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT;
+       if (arch >= 10)
+          features |= VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_MINMAX_BIT;
+       return features;
+@@ -2537,8 +2539,7 @@ get_image_format_properties(struct panvk_physical_device *physical_device,
+                         VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT |
+                         VK_IMAGE_CREATE_SPARSE_ALIASED_BIT |
+                         VK_IMAGE_CREATE_DISJOINT_BIT)) ||
+-        (info->usage & (VK_IMAGE_USAGE_HOST_TRANSFER_BIT |
+-                        VK_IMAGE_USAGE_STORAGE_BIT |
++        (info->usage & (VK_IMAGE_USAGE_STORAGE_BIT |
+                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                         VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT))))
+       goto unsupported;
+-- 
+2.56.1
+

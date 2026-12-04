@@ -394,6 +394,17 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   (+1,207 that were not supported before), same 2 fails
   (`host_image_copy.query` on emulated BC5/BC7), 0 regressions.
   Astro runs git-3d1e041.
+- 2026-12-03 22:40: **host image copy for emulated BC** (Mesa 8f257cc,
+  patch 0021): emulated formats get HOST_IMAGE_TRANSFER; after host
+  memory->image / image->image copies the written region is decoded on the
+  CPU into the decoded plane (util_format unpack through the linear twin,
+  same encodings as the bc/ shaders). Also fixed an upstream bug (a2c51fe,
+  patch 0022): host image->image copies used the source layout for the
+  destination and vice versa. CTS host_image_copy sample (all 1,406 BC
+  cases + 1 in 10 of the rest, 5,514): 2,572 pass, 0 fail, 0 crash; the
+  512 `draw_r8g8b8a8_unorm_bc7_unorm_block` cases (host upload, then draw)
+  pass. BC sample (9,549): **3,678 pass, 0 fail** (+566 vs 22:30: the 2
+  query fails fixed, 564 newly supported). Astro runs git-a2c51fe.
 
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 
@@ -416,8 +427,8 @@ Open, in rough priority order:
 6. Dolphin: waiting for game content / FIFO logs from the user.
 7. DXVK: D3D11 (64- and 32-bit) runs, BC emulation works, Heaven DX11
    8.69 FPS vs Zink 10.72 (log 22:25); BC1-BC3 native (log 22:30).
-   Follow-ups: host image copy for emulated BC (2 CTS fails); newer Box64
-   for Wine >= 10.5.
+   Host image copy for emulated BC done (log 22:40). Follow-up: newer
+   Box64 for Wine >= 10.5.
 
 ## Related work (checked 2026-12-02)
 

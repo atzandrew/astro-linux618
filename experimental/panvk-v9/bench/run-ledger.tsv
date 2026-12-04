@@ -57,3 +57,5 @@
 22:28:06	22:28:06	bc_decode	-	0	rc=0
 22:28:17	22:28:37	replay-bcnative	-	20	rc=0 faults=0 headless
 22:28:59	22:30:13	cts-bc2	-	74	headless 9549 cases bc1-3 native
+22:36:55	22:37:06	cts-hic1	-	11	headless host_image_copy sample
+22:37:24	22:38:39	cts-bc3	-	75	headless 9549 cases hic-bc
