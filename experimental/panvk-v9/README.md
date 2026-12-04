@@ -46,6 +46,7 @@ build of our git tree (not a Debian package). Separate from gemini-debian's
 | `sync-to-hydra.sh` | LivingWall | rsync the Mesa tree + these scripts to Hydra `~/Build/panvk-v9/` (LAN, 192.168.0.218) |
 | `dxvk/setup-wine-dxvk.sh` | Astro | Wine + DXVK + 64-bit prefix under `/var/tmp` (`WINE_VER=10.0`) |
 | `dxvk/d3d11-run.sh` | Astro | one guarded Wine/DXVK run (cap, panel off, ledger line) |
+| `dxvk/heaven-dx11-run.sh` | Astro | one guarded Heaven DX11 Phoronix run (WoW64 Wine), FPS into the ledger |
 | `dxvk/d3d11-tri.cpp` | LivingWall | self-checking D3D11 triangle; `x86_64-w64-mingw32-g++`, build line in the file |
 | `build.sh` | Hydra | builds the `panvk-v9-build` image once (`Containerfile`), then the build; `clean` arg, `JOBS=` (default 4) |
 | `Containerfile` | Hydra | debian:trixie + Mesa build-deps (source from trixie-backports, libraries from trixie, as gemini-debian) |
@@ -332,6 +333,16 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   `image.host_image_copy.query.optimal.bc*`: emulated BC is sampleable but
   has no HOST_IMAGE_TRANSFER (all 16 BC formats would fail it; harmless for
   DXVK).
+- 2026-12-03 21:30: **Heaven 4.0 DX11** (Windows build is 32-bit only:
+  innoextract of `Unigine_Heaven-4.0.exe` into `/var/tmp/heaven-win`; Wine
+  10.0 WoW64 build `/var/tmp/wine-10.0-amd64-wow64`, prefix
+  `/var/tmp/wineprefix-wow64`, DXVK 3.2 x32; 32-bit `d3d11-tri` PASS first).
+  `dxvk/heaven-dx11-run.sh`, same settings as the Zink run (Phoronix mode,
+  1280x720 windowed, Medium, tessellation off): **8.59 FPS** (2,251 frames /
+  261.9 s) vs Zink 10.88; one run, cold DXVK pipeline cache, 0 GPU faults.
+  **Same black rectangles** as under Zink (user watched; screenshot t120):
+  independent of the GL->VK layer, consistent with the capture finding
+  (PanVK tile load/store). Native panfrost GL cannot run Heaven (GL 3.1).
 
 ## Where things stand (2026-12-03 03:00, updated 09:30)
 
@@ -352,8 +363,8 @@ Open, in rough priority order:
    timeouts.
 5. Expose `shaderFloat16` on v9 (Brunux), then fp16 in vkpeak.
 6. Dolphin: waiting for game content / FIFO logs from the user.
-7. DXVK: D3D11 runs and BC emulation works (log 21:00, 22:00). Next:
-   Heaven DX11 for a native GL / Zink / DXVK comparison. BC follow-ups:
+7. DXVK: D3D11 (64- and 32-bit) runs, BC emulation works, Heaven DX11
+   8.59 FPS vs Zink 10.88 (log 21:30). BC follow-ups:
    native BC1-BC3 alongside emulated BC4-BC7; host image copy for emulated
    BC (2 CTS fails); 32-bit games (Box86/WoW64); newer Box64 for Wine >= 10.5.
 

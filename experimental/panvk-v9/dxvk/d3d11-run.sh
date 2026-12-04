@@ -4,17 +4,19 @@
 # a hard time cap (CAP env, default 180 s), panel switched off and one
 # ledger line on any exit. Output goes to /var/tmp/dxvk-NAME.log and the
 # DXVK logs to /var/tmp/dxvk-NAME/. Extra environment via ENV="A=1 B=2".
-# Runs on the Astro.
+# WINE= and WINEPREFIX= select the Wine build and prefix (default: 64-bit
+# Wine 10.0 and /var/tmp/wineprefix-dxvk; WoW64: /var/tmp/wine-10.0-amd64-wow64
+# and /var/tmp/wineprefix-wow64). Runs on the Astro.
 set -u
 NAME=$1 EXE=$2; shift 2
 CAP=${CAP:-180}
 LEDGER=/var/tmp/run-ledger.tsv
-WINE=${WINE:-$(ls -d /var/tmp/wine-*-amd64 | sort -V | tail -1)}
+WINE=${WINE:-/var/tmp/wine-10.0-amd64}
 W=$WINE/bin/wine64; [ -x "$W" ] || W=$WINE/bin/wine
 export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 export XAUTHORITY=$(ls /run/user/1000/xauth_* | head -1)
-export WINEPREFIX=/var/tmp/wineprefix-dxvk WINEDEBUG=-all BOX64_LOG=0 \
+export WINEPREFIX=${WINEPREFIX:-/var/tmp/wineprefix-dxvk} WINEDEBUG=-all BOX64_LOG=0 \
        PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 \
        VK_ICD_FILENAMES=/usr/local/share/vulkan/icd.d/panvk-v9-test.json \
        DXVK_LOG_PATH=/var/tmp/dxvk-$NAME DXVK_LOG_LEVEL=info DXVK_HUD=
