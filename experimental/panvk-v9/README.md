@@ -405,6 +405,45 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   512 `draw_r8g8b8a8_unorm_bc7_unorm_block` cases (host upload, then draw)
   pass. BC sample (9,549): **3,678 pass, 0 fail** (+566 vs 22:30: the 2
   query fails fixed, 564 newly supported). Astro runs git-a2c51fe.
+- 2026-12-03 22:40-03:00: **Heaven performance, overnight** (user away;
+  approved: pushes at checkpoints, <= 10 panel-on Heaven runs, root for
+  profiling; no CPU/GPU governor changes). Tools: `bench/prof/`.
+  - Box64 0.4.4 and main built (`/var/tmp/box64-0.4.4`, `/var/tmp/box64-main`,
+    wrapper scripts, Debian 0.3.4 untouched). Wine 11.23 needs Box64 main
+    ("Allows wine 11.21+ to start"); with it Heaven DX11 runs but Wine 11's
+    shader compiler fails 15 lighting shaders (`D3D11Shader::loadFragment`
+    errors) and gives 8.37 FPS: **Wine 10.0 stays the Heaven setup**.
+  - **Where the time goes** (headless replay of the Zink capture, frames
+    104-244, `measure-replay.sh`): 9.7 FPS, replay CPU 0.37 cores, GPU at
+    its 748 MHz max -> **GPU-bound**. Per-batch GPU timing: fragment ~76 ms
+    and vertex/tiler ~34 ms per frame, and the panfrost queue ran them
+    strictly in turn (each batch's vertex/tiler chain waited for the
+    previous fragment job; panfrost also adds implicit write dependencies
+    on every listed BO).
+  - Costliest passes per frame (fragment ms): SSAO-like 640x360 pass
+    (1 draw, 1,840-instruction shader, 51 registers -> half occupancy) 9.0;
+    particle/overdraw pass (492 triangles, 80-instr shader) 8.8; deferred
+    lighting (395 light volumes) 8.4 + 8.8 vtc; G-buffer 7.3 + 6.0 vtc;
+    shadow map 2048^2 depth-only 5.1 + 7.4 vtc (its main FS is correctly
+    skipped: no colour attachment; 54 alpha-tested draws run one).
+  - Lighting shaders are LD_PKA-bound in the compiler model (UBO loads past
+    the 32-word push budget); `PANVK_UBO_PUSH=64` removes most LD_PKA and
+    restores full occupancy but changes nothing measurable (not the real
+    bound). Tile size: v9 hardware maximum is already 16x16. Hierarchy
+    masks (0xaa, 0x55, 0x0f): no gain; 0xf0: 3.98 FPS. AFBC off: no change.
+  - **Fix 1, batch budget heap/8 -> heap/2** (Mesa 36257d9, patch 0023):
+    10.17 -> 11.17 FPS, sampled frames bit-identical, 0 faults.
+  - **Fix 2, JM batch overlap on panfrost** (`PANVK_JM_OVERLAP`, design
+    from FourFectVK's kbase queue): eligible batches alternate between two
+    banks (tiler heap + TLS); a batch's vertex/tiler chain waits only for
+    the last fragment job of its bank and is submitted without a BO list
+    (no implicit dependency); fragment jobs keep the full list. 11.16 ->
+    12.38 FPS; frames 100-244 byte-identical with it on/off, 0 faults.
+    Status: not yet committed to the Mesa tree, off by default, CTS A/B on
+    the synchronization-heavy groups running. A full mustpass-sample run
+    with it on was cut at ~90% by a requested power-off at 00:31
+    (`systemd-logind: The system will power off now!`, not a crash; no GPU
+    faults before it); partial counts were in line with the last full run.
 
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 

@@ -59,3 +59,47 @@
 22:28:59	22:30:13	cts-bc2	-	74	headless 9549 cases bc1-3 native
 22:36:55	22:37:06	cts-hic1	-	11	headless host_image_copy sample
 22:37:24	22:38:39	cts-bc3	-	75	headless 9549 cases hic-bc
+22:47:22	22:47:35	dxvk-w11-tri	-	13	capped
+22:47:35	22:47:50	dxvk-w11-tri32	-	15	ok
+22:48:07	22:53:10	hdx-w11-dx	2	303	ok fps=8.36738
+22:53:40	22:53:58	replay-measure	-	18	rc=0 headless
+22:54:31	22:54:48	replay-base1	-	17	rc=0 headless
+22:55:12	22:55:29	replay-base2	-	17	rc=0 headless
+22:55:49	-	note	-	-	panfrost profiling=1 (temporary, user-approved; reset to 0 when done)
+22:55:49	22:56:07	replay-base3	-	18	rc=0 headless
+22:57:21	22:57:47	replay-gputime	-	26	rc=0 headless
+23:00:13	23:00:31	replay-shaderstats	-	18	rc=134 headless
+23:01:23	23:01:51	replay-shaderstats	-	28	rc=0 headless
+23:03:20	23:03:20	replay-disasm	-	0	rc=255 headless
+23:03:26	23:03:46	replay-disasm	-	20	rc=0 headless
+23:04:57	23:05:15	replay-nocache-base	-	18	rc=0 headless
+23:05:15	23:05:33	replay-ubo64	-	18	rc=0 headless
+23:06:03	-	replay-disasm-ubo64	-	-	headless
+23:06:58	-	note	-	-	panfrost unstable_ioctls=Y for perf counters (temporary; reset to N when done)
+23:07:23	-	replay-perfcnt	-	-	headless
+23:09:07	23:09:23	replay-base4	-	16	rc=0 headless
+23:09:23	23:09:38	replay-nosplit	-	15	rc=0 headless
+23:09:38	23:09:55	replay-noafbc	-	17	rc=0 headless
+23:09:55	23:10:12	replay-latevec	-	17	rc=0 headless
+23:12:18	23:12:35	replay-div8-1	-	17	rc=0 headless
+23:12:35	23:12:52	replay-div8-2	-	17	rc=0 headless
+23:12:52	23:13:07	replay-div4	-	15	rc=0 headless
+23:13:07	23:13:22	replay-div2	-	15	rc=0 headless
+23:13:23	23:13:38	replay-div1	-	15	rc=0 headless
+23:14:07	23:14:22	replay-d2-h0xaa	-	15	rc=0 headless
+23:14:22	23:14:38	replay-d2-h0x55	-	16	rc=0 headless
+23:14:38	23:15:16	replay-d2-h0xf0	-	38	rc=0 headless
+23:15:16	23:15:31	replay-d2-h0x0f	-	15	rc=0 headless
+23:16:16	-	replay-cmp-div8-div2	-	-	headless x2
+23:20:57	23:21:13	replay-ovl0	-	16	rc=0 headless
+23:21:13	23:21:29	replay-ovl1	-	16	rc=0 headless
+23:22:30	-	replay-ovl-stats	-	-	headless
+23:23:39	-	replay-ovl-log	-	-	headless
+23:24:35	-	replay-ovl-log	-	-	headless
+23:25:40	-	replay-ovl-log2	-	-	headless
+23:26:34	23:26:50	replay-ovl0b	-	16	rc=0 headless
+23:26:50	23:27:04	replay-ovl1b	-	14	rc=0 headless
+23:27:45	-	replay-cmp-overlap	-	-	headless x2
+23:28:50	-	replay-cmp-overlap-all	-	-	headless x2
+00:33:04	00:37:36	cts-ovl-ab-1	-	272	headless 23234 cases PANVK_JM_OVERLAP=1
+00:37:36	00:42:06	cts-ovl-ab-0	-	270	headless 23234 cases PANVK_JM_OVERLAP=0

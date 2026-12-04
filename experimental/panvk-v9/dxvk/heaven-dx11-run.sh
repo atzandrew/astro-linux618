@@ -7,24 +7,26 @@
 # /var/tmp/hdx-NAME/. Guards as heaven-run.sh: hard cap (CAP, default
 # 600 s), Wine killed and panel off on any exit, one ledger line.
 # Heaven itself: /var/tmp/heaven-win (innoextract of Unigine_Heaven-4.0.exe,
-# app/ contents). Runs on the Astro.
+# app/ contents). WINE=, WINEPREFIX= and BOX64= override the Wine build,
+# prefix and Box64 binary. Runs on the Astro.
 set -u
+BOX64=${BOX64:-box64}  # e.g. /var/tmp/box64-0.4.4/box64 (self-built)
 NAME=$1; shift
 SHOTS=${*:-120 180}
 CAP=${CAP:-600}
 LEDGER=/var/tmp/run-ledger.tsv OUT=/var/tmp/hdx-$NAME LOG=/var/tmp/hdx-$NAME.log
-WINE=/var/tmp/wine-10.0-amd64-wow64
+WINE=${WINE:-/var/tmp/wine-10.0-amd64-wow64}
 export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 export XAUTHORITY=$(ls /run/user/1000/xauth_* | head -1)
-export WINEPREFIX=/var/tmp/wineprefix-wow64 WINEDEBUG=-all BOX64_LOG=0 \
+export WINEPREFIX=${WINEPREFIX:-/var/tmp/wineprefix-wow64} WINEDEBUG=-all BOX64_LOG=0 \
        PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 \
        DXVK_LOG_PATH=$OUT DXVK_LOG_LEVEL=info
 START=$(date +%s) PID= RESULT=interrupted
 
 cleanup() {
     [ -n "$PID" ] && kill "$PID" 2>/dev/null
-    timeout 20 box64 "$WINE/bin/wineserver" -k >/dev/null 2>&1
+    timeout 20 "$BOX64" "$WINE/bin/wineserver" -k >/dev/null 2>&1
     kscreen-doctor --dpms off >/dev/null 2>&1; sleep 2
     kscreen-doctor --dpms off >/dev/null 2>&1
     local end=$(date +%s) shots=$(ls "$OUT"/*.png 2>/dev/null | wc -l)
@@ -40,7 +42,7 @@ trap 'RESULT=killed; exit 1' INT TERM
 rm -rf "$OUT"; mkdir -p "$OUT"
 kscreen-doctor --dpms on >/dev/null 2>&1
 cd /var/tmp/heaven-win/bin
-timeout -k 5 "$CAP" box64 "$WINE/bin/wine" Heaven.exe -project_name Heaven \
+timeout -k 5 "$CAP" "$BOX64" "$WINE/bin/wine" Heaven.exe -project_name Heaven \
     -data_path ../ -engine_config ../data/heaven_4.0.cfg \
     -system_script heaven/unigine.cpp -sound_app null \
     -extern_define PHORONIX,RELEASE,LANGUAGE_EN,QUALITY_MEDIUM,TESSELLATION_DISABLED \

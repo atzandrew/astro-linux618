@@ -8,6 +8,7 @@
 # Wine 10.0 and /var/tmp/wineprefix-dxvk; WoW64: /var/tmp/wine-10.0-amd64-wow64
 # and /var/tmp/wineprefix-wow64). Runs on the Astro.
 set -u
+BOX64=${BOX64:-box64}  # e.g. /var/tmp/box64-0.4.4/box64 (self-built)
 NAME=$1 EXE=$2; shift 2
 CAP=${CAP:-180}
 LEDGER=/var/tmp/run-ledger.tsv
@@ -24,7 +25,7 @@ START=$(date +%s) PID= RESULT=interrupted
 
 cleanup() {
     [ -n "$PID" ] && kill "$PID" 2>/dev/null
-    timeout 20 box64 "$WINE/bin/wineserver" -k >/dev/null 2>&1
+    timeout 20 "$BOX64" "$WINE/bin/wineserver" -k >/dev/null 2>&1
     kscreen-doctor --dpms off >/dev/null 2>&1; sleep 2
     kscreen-doctor --dpms off >/dev/null 2>&1
     local end=$(date +%s)
@@ -37,7 +38,7 @@ trap 'RESULT=killed; exit 1' INT TERM
 
 rm -rf "/var/tmp/dxvk-$NAME"; mkdir -p "/var/tmp/dxvk-$NAME"
 kscreen-doctor --dpms on >/dev/null 2>&1
-env ${ENV:-} timeout -k 5 "$CAP" box64 "$W" "$EXE" "$@" \
+env ${ENV:-} timeout -k 5 "$CAP" "$BOX64" "$W" "$EXE" "$@" \
     > "/var/tmp/dxvk-$NAME.log" 2>&1 &
 PID=$!
 wait $PID; rc=$?

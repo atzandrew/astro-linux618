@@ -1,0 +1,51 @@
+From 36257d95ef431359f89914b3502b56b07f1f6002 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 23:17:06 -0800
+Subject: [PATCH] panvk: JM tiler batch budget at half the planned heap
+
+The per-batch estimate of vertex output was capped at heap/8, which split
+Unigine Heaven's G-buffer and lighting passes (Zink) into 5 and 8 batches,
+each split reloading and storing the render targets. The estimate already
+overshoots real binning memory and the heap VA is twice the plan, so use
+heap/2. Replay: 10.17 -> 11.17 fps, sampled frames bit-identical, no GPU
+faults. PANVK_TILER_BATCH_DIV overrides the divisor.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index bd262d5..5ca533c 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -3166,8 +3166,25 @@ panvk_limit_tiler_batch(struct panvk_cmd_buffer *cmdbuf,
+       return VK_SUCCESS;
+ 
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   /* Per-batch budget of estimated vertex output: half the planned heap.
++    * The estimate (vertices * output stride) already exceeds the binning
++    * memory actually used (1.57M triangles: ~226 MiB estimated, 150 MiB
++    * used), and the heap VA is twice the plan. Heaven via Zink at heap/8:
++    * the G-buffer and lighting passes split into 5 and 8 batches, each
++    * split reloading and storing the render targets; heap/2: 11.17 vs
++    * 10.17 fps in replay, frames bit-identical, no faults.
++    * PANVK_TILER_BATCH_DIV=<1..64> overrides the divisor. */
++   static int cached_div = -1;
++   int div = p_atomic_read_relaxed(&cached_div);
++   if (div < 0) {
++      const char *e = os_get_option("PANVK_TILER_BATCH_DIV");
++      div = e ? atoi(e) : 2;
++      if (div < 1 || div > 64)
++         div = 2;
++      p_atomic_set(&cached_div, div);
++   }
+    const uint64_t budget =
+-      panvk_tiler_heap_plan_size(pan_kmod_bo_size(dev->tiler_heap->bo)) / 8;
++      panvk_tiler_heap_plan_size(pan_kmod_bo_size(dev->tiler_heap->bo)) / div;
+    struct panvk_batch *batch = cmdbuf->cur_batch;
+ 
+    if (cmdbuf->state.gfx.tess.tes || cmdbuf->state.gfx.gs.shader ||
+-- 
+2.56.1
+
