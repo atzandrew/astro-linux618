@@ -308,7 +308,10 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   trip over), so Wine 10.0. Box64 cannot run Wine's 32-bit ELF loader, so
   the prefix is pure win64 (32-bit games need Box86/WoW64 later). DXVK 3.2
   then skips the G57: `textureCompressionBC` is a **required** feature and
-  this G57's TEXTURE_FEATURES_0 has no BC (ETC2/ASTC only). With
+  this G57's TEXTURE_FEATURES_0 (0xf7fe03fe, read via
+  DRM_PANFROST_PARAM_TEXTURE_FEATURES0) has BC1-BC3 but not BC4-BC7
+  (ETC2 and ASTC LDR/HDR complete), and Vulkan's feature means all of
+  BC1-BC7. With
   `PANVK_FAKE_BC=1` (debug flag, Mesa patch 0017) DXVK starts:
   `dxvk/d3d11-tri.exe` (own test, no BC, runtime-compiled HLSL) at
   D3D_FEATURE_LEVEL_11_0, immediate present, 300 frames 225 fps, read-back
@@ -334,8 +337,9 @@ Open, in rough priority order:
    timeouts.
 5. Expose `shaderFloat16` on v9 (Brunux), then fp16 in vkpeak.
 6. Dolphin: waiting for game content / FIFO logs from the user.
-7. DXVK: D3D11 runs (log 21:00); needs **BC texture emulation** (decode to
-   RGBA8 on upload, Mesa's u_format S3TC/RGTC/BPTC decoders) before any
+7. DXVK: D3D11 runs (log 21:00); needs **BC4-BC7 emulation** (BC1-BC3 are
+   in hardware; decode the rest on upload, BC4/5 -> R8/RG8, BC6H -> RGBA16F,
+   BC7 -> RGBA8, Mesa's u_format RGTC/BPTC decoders) before any
    real game, since DXVK 3.2 requires the feature. Then Heaven DX11 for a
    native GL / Zink / DXVK comparison.
 
