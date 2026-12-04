@@ -317,6 +317,21 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   D3D_FEATURE_LEVEL_11_0, immediate present, 300 frames 225 fps, read-back
   pixels correct (PASS). 2 device runs (`dxvk-tri1` failed on BC, `dxvk-tri2`
   ok). DXVK lists the G57 twice (two manifests reach the loader); harmless.
+- 2026-12-03 22:00: **BC1-BC7 emulation** (Mesa a2a3c3e, patch 0018): port
+  of zenithblue-oss csf-v11/022+039+040+108 and jm-v9/031 (compute decode
+  into a decoded plane; emulates all BC while any BC format is non-native,
+  so BC1-BC3 are emulated too for now). Most hunks applied with offsets;
+  fixed by hand: the vX feature line, the debug option they placed after the
+  list terminator under fuzz, no DRM modifiers for emulated BC.
+  `bench/bc-test.sh` (their `tests/dxvk/vulkan/bc`): 16/16 formats pass on
+  device (raw/copy/blit) and against the reference decoders (BC1-3 within
+  1 LSB, BC4/5 ~1e-3, BC6H and BC7 UNORM exact, BC7 SRGB 0.35 LSB).
+  DXVK 3.2 accepts the G57 without `PANVK_FAKE_BC` (`dxvk-tri3` PASS).
+  CTS, every BC case outside copy_and_blit plus 1 in 20 of those (9549):
+  1905 pass, 7642 not supported, **2 fail**, 0 crash. Both fails are
+  `image.host_image_copy.query.optimal.bc*`: emulated BC is sampleable but
+  has no HOST_IMAGE_TRANSFER (all 16 BC formats would fail it; harmless for
+  DXVK).
 
 ## Where things stand (2026-12-03 03:00, updated 09:30)
 
@@ -337,11 +352,10 @@ Open, in rough priority order:
    timeouts.
 5. Expose `shaderFloat16` on v9 (Brunux), then fp16 in vkpeak.
 6. Dolphin: waiting for game content / FIFO logs from the user.
-7. DXVK: D3D11 runs (log 21:00); needs **BC4-BC7 emulation** (BC1-BC3 are
-   in hardware; decode the rest on upload, BC4/5 -> R8/RG8, BC6H -> RGBA16F,
-   BC7 -> RGBA8, Mesa's u_format RGTC/BPTC decoders) before any
-   real game, since DXVK 3.2 requires the feature. Then Heaven DX11 for a
-   native GL / Zink / DXVK comparison.
+7. DXVK: D3D11 runs and BC emulation works (log 21:00, 22:00). Next:
+   Heaven DX11 for a native GL / Zink / DXVK comparison. BC follow-ups:
+   native BC1-BC3 alongside emulated BC4-BC7; host image copy for emulated
+   BC (2 CTS fails); 32-bit games (Box86/WoW64); newer Box64 for Wine >= 10.5.
 
 ## Related work (checked 2026-12-02)
 
