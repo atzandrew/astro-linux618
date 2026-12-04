@@ -318,7 +318,7 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   D3D_FEATURE_LEVEL_11_0, immediate present, 300 frames 225 fps, read-back
   pixels correct (PASS). 2 device runs (`dxvk-tri1` failed on BC, `dxvk-tri2`
   ok). DXVK lists the G57 twice (two manifests reach the loader); harmless.
-- 2026-12-03 22:00: **BC1-BC7 emulation** (Mesa a2a3c3e, patch 0018): port
+- 2026-12-03 21:15: **BC1-BC7 emulation** (Mesa a2a3c3e, patch 0018): port
   of zenithblue-oss csf-v11/022+039+040+108 and jm-v9/031 (compute decode
   into a decoded plane; emulates all BC while any BC format is non-native,
   so BC1-BC3 are emulated too for now). Most hunks applied with offsets;
