@@ -457,7 +457,14 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     (`--virtual`, Xwayland, no panel). Old behaviour
     (`PANVK_JM_OVERLAP=0 PANVK_TILER_BATCH_DIV=8`): 10.61 FPS, matching the
     10.72 measured on the panel. **The same run with the new defaults was
-    not done**: stopped at 05:07, past the agreed 03:00.
+    not done**: stopped at 05:07, past the agreed 03:00 (a commit+push
+    command sat on a permission prompt from 00:33 to 04:57).
+  - **Live confirmation (2026-12-04 05:20, panel, user logged in):** Heaven
+    via Zink, same Phoronix settings, Astro on git-fdc914c: **13.13 FPS**
+    (3,432 frames / 261.4 s) vs 10.72 before the night's changes (+22%);
+    screenshots clean (lighting, bloom, fog, no black blocks), 0 GPU faults.
+    The scripts now take the X display from the running Xwayland (it was
+    :1 after this login; they assumed :0).
   - System state at the end: panfrost `profiling`=0 and `unstable_ioctls`=N
     (reset by the reboot), Astro on git-fdc914c (no debug hooks; they are in
     `patches/debug-hooks-fblog-dump.diff` and a Mesa stash). Panel-on
@@ -465,7 +472,7 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
 
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 
-Working: vulkaninfo/vkcube, Heaven via Box64+Zink (10.88 FPS 720p Medium),
+Working: vulkaninfo/vkcube, Heaven via Box64+Zink (13.13 FPS 720p Medium, was 10.88),
 CTS: FourFectVK's list at parity with their kbase results (assertions off),
 1-in-20 mustpass 99.7% of supported cases, compute at ~94% of peak.
 

@@ -107,3 +107,6 @@
 05:00:02	05:00:24	replay-spill32	-	22	rc=0 headless
 05:01:57	05:02:00	night-zink	0	3	heaven-exited-loading
 05:02:39	05:07:22	hv-old	-	283	rc=0 fps=10.6141 virtual
+05:14:23	05:17:22	hv-new	-	179	rc=143 fps=- virtual
+05:17:40	05:17:44	live-zink	0	4	heaven-exited-loading
+05:17:57	05:22:40	live-zink	2	283	ok fps=13.1302

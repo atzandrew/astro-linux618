@@ -14,7 +14,8 @@ CAP=${CAP:-180}
 LEDGER=/var/tmp/run-ledger.tsv
 WINE=${WINE:-/var/tmp/wine-10.0-amd64}
 W=$WINE/bin/wine64; [ -x "$W" ] || W=$WINE/bin/wine
-export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
+X=$(pgrep -a Xwayland | grep -o " :[0-9]*" | head -1 | tr -d " ")
+export DISPLAY=${X:-:0} XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 export XAUTHORITY=$(ls /run/user/1000/xauth_* | head -1)
 export WINEPREFIX=${WINEPREFIX:-/var/tmp/wineprefix-dxvk} WINEDEBUG=-all BOX64_LOG=0 \

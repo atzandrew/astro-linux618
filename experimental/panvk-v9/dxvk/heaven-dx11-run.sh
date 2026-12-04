@@ -16,7 +16,8 @@ SHOTS=${*:-120 180}
 CAP=${CAP:-600}
 LEDGER=/var/tmp/run-ledger.tsv OUT=/var/tmp/hdx-$NAME LOG=/var/tmp/hdx-$NAME.log
 WINE=${WINE:-/var/tmp/wine-10.0-amd64-wow64}
-export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
+X=$(pgrep -a Xwayland | grep -o " :[0-9]*" | head -1 | tr -d " ")
+export DISPLAY=${X:-:0} XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 export XAUTHORITY=$(ls /run/user/1000/xauth_* | head -1)
 export WINEPREFIX=${WINEPREFIX:-/var/tmp/wineprefix-wow64} WINEDEBUG=-all BOX64_LOG=0 \

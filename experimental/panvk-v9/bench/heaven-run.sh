@@ -20,7 +20,8 @@ set -u
 NAME=$1 FIRST=$2 COUNT=$3 INTERVAL=$4; shift 4
 LEDGER=/var/tmp/run-ledger.tsv
 OUT=/var/tmp/hab-$NAME
-export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
+X=$(pgrep -a Xwayland | grep -o " :[0-9]*" | head -1 | tr -d " ")
+export DISPLAY=${X:-:0} XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 export XAUTHORITY=$(ls /run/user/1000/xauth_* | head -1)
 CAP=$(( 150 + FIRST + COUNT * (INTERVAL + 15) + 30 ))
