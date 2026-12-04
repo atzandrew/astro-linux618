@@ -1,10 +1,14 @@
-import re, collections
-LO, HI = 139230, 140514
-lines = open('fbt2.log').read().splitlines()
+import re, collections, sys
+# usage: pass-shader-stats.py LO HI [fbt.log gt.log]: one frame's draw-tag
+# range (from the swapchain passes in fbt.log), joined with per-batch GPU time
+LO, HI = int(sys.argv[1]), int(sys.argv[2])
+FBT = sys.argv[3] if len(sys.argv) > 3 else 'fbt2.log'
+GT = sys.argv[4] if len(sys.argv) > 4 else 'gt2.log'
+lines = open(FBT).read().splitlines()
 kv = lambda l: dict(x.split('=', 1) for x in l.split()[1:] if '=' in x)
 # GPU time per FB batch tag (frag>0), in order
 gt = collections.defaultdict(list)
-for l in open('gt2.log'):
+for l in open(GT):
     d, v, f = map(int, re.findall(r'=(\d+)', l))
     gt[d].append((v, f))
 passes = []; cur = None
@@ -40,7 +44,4 @@ print("\n--- calibration: smallest passes")
 for i, p in enumerate(passes):
     if p['area'].endswith(('1x1', '4x4', '16x16', '40x22', '64x64')):
         print(f"#{i} {p['area']}: frag {p['frag']/1000:.2f} ms vtc {p['vtc']/1000:.2f} ms")
-for i in (11, 14, 5, 23):
-    p = passes[i]
-    for d in p['draws']:
-        print(f"#{i} draw count={d['count']} inst={d['inst']} fs={d['fs']} vs_instrs={d['vs_instrs']}")
+

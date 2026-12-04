@@ -265,14 +265,15 @@ index 5ca533c..27a92b6 100644
        state->render.flags = pRenderingInfo->flags;
     } else {
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
-index 001ceb4..c9bc642 100644
+index a9e808a..ea12960 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
-@@ -36,6 +36,100 @@
+@@ -36,6 +36,101 @@
  #include "vk_framebuffer.h"
  
  #include "drm-uapi/panfrost_drm.h"
 +#include "pan_tiling.h"
++#include "panvk_fb_log.h"
 +#include "panvk_device_memory.h"
 +#include "drm-uapi/drm_fourcc.h"
 +#include <sys/mman.h>
@@ -369,7 +370,88 @@ index 001ceb4..c9bc642 100644
  
  #ifdef HAVE_PAN_KMOD_KBASE
  static bool
-@@ -298,7 +392,12 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+@@ -124,6 +219,13 @@ panvk_overlap_eligible(const struct panvk_cmd_buffer *cmdbuf,
+                type != MALI_JOB_TYPE_FRAGMENT)
+          return false;
+    }
++   /* TEMPORARY EXPERIMENT: PANVK_OVL_NO_COMPUTE=1 keeps batches with the
++    * UBO gather job out of the overlap. */
++   static int no_compute = -1;
++   if (no_compute < 0)
++      no_compute = getenv("PANVK_OVL_NO_COMPUTE") != NULL;
++   if (no_compute)
++      return compute == 0;
+    return compute == 0 || (compute == 1 && batch->ubo_gather.queued);
+ }
+ 
+@@ -165,6 +267,22 @@ panvk_overlap_reserve(struct panvk_gpu_queue *queue,
+       }
+    }
+ 
++   /* TEMPORARY EXPERIMENT: PANVK_OVL_HEAP_COMMIT=1 gives both banks their
++    * own fully committed 64 MiB heap (no growth on GPU fault). */
++   static int heap_commit = -1;
++   if (heap_commit < 0)
++      heap_commit = getenv("PANVK_OVL_HEAP_COMMIT") != NULL;
++   if (heap_commit && !queue->bank_heap[0] && !queue->bank_heap[1]) {
++      for (unsigned i = 0; i < 2; i++) {
++         VkResult r = panvk_priv_bo_create(dev, 64ull * 1024 * 1024,
++                                           PAN_KMOD_BO_FLAG_NO_MMAP,
++                                           VK_SYSTEM_ALLOCATION_SCOPE_DEVICE,
++                                           &queue->bank_heap[i]);
++         if (r != VK_SUCCESS)
++            return r;
++      }
++   }
++
+    bool grow = !queue->bank_heap[1];
+    for (unsigned i = 0; i < 2; i++)
+       grow |= tls_size && (!queue->bank_tls[i] ||
+@@ -292,13 +410,56 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+       panvk_overlap_bind(queue, cmdbuf, batch, overlap_mode, bank);
+ #endif
+ 
++   /* TEMPORARY DEBUG: one "S" line per submitted batch (PANVK_FB_LOG). */
++   if (panvk_fb_log_fd() >= 0) {
++      unsigned types = 0, njobs = 0;
++      util_dynarray_foreach(&batch->jobs, void *, job) {
++         const uint8_t *h = *job;
++         types |= 1u << ((h[16] >> 1) & 0x1f);
++         njobs++;
++      }
++#if PAN_ARCH == 9
++      for (unsigned b = 0; b < 2; b++) {
++         static uint64_t seen_heap[2], seen_tls[2];
++         uint64_t h = queue->bank_heap[b] ? queue->bank_heap[b]->addr.dev : 0;
++         uint64_t t = queue->bank_tls[b] ? queue->bank_tls[b]->addr.dev : 0;
++         if (h != seen_heap[b] || t != seen_tls[b]) {
++            panvk_fb_log("B t=%llu bank=%u heap=0x%llx+0x%llx tls=0x%llx+0x%llx\n",
++                         (unsigned long long)panvk_dbg_now_us(), b,
++                         (unsigned long long)h,
++                         (unsigned long long)(queue->bank_heap[b] ? pan_kmod_bo_size(queue->bank_heap[b]->bo) : 0),
++                         (unsigned long long)t,
++                         (unsigned long long)(queue->bank_tls[b] ? pan_kmod_bo_size(queue->bank_tls[b]->bo) : 0));
++            seen_heap[b] = h; seen_tls[b] = t;
++         }
++      }
++#endif
++      panvk_fb_log("S t=%llu draws=%u mode=%u bank=%u vtc=0x%llx frag=0x%llx "
++                   "tlsdesc=0x%llx heapdesc=0x%llx tlsptr=0x%llx "
++                   "types=0x%x jobs=%u tiler=%d tls=%u epoch=%llu cb=%p\n",
++                   (unsigned long long)panvk_dbg_now_us(), batch->dbg_dump_draws,
++                   overlap_mode, bank,
++                   (unsigned long long)batch->vtc_jc.first_job,
++                   (unsigned long long)batch->frag_jc.first_job,
++                   (unsigned long long)batch->tls.gpu,
++                   (unsigned long long)batch->tiler.heap_desc.gpu,
++                   (unsigned long long)batch->tlsinfo.tls.ptr, types, njobs,
++                   batch->vtc_jc.first_tiler != NULL, batch->tls_total_size,
++                   (unsigned long long)batch->sync_epoch, (void *)cmdbuf);
++   }
++
+    /* Flush pending synchronization requests before submitting the job, to
+     * make sure things are GPU-visible. */
+    if (pan_kmod_flush_bo_map_syncs(dev->kmod.dev))
        return vk_device_set_lost(&dev->vk,
                                  "cache synchronization before submit failed");
  
@@ -382,7 +464,7 @@ index 001ceb4..c9bc642 100644
        struct drm_panfrost_submit submit = {
           .bo_handles = (uintptr_t)bos,
           .bo_handle_count = nr_bos,
-@@ -328,9 +427,15 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+@@ -328,9 +489,15 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
        result = panvk_queue_submit_job_chain(queue, cmdbuf, &submit);
        if (result != VK_SUCCESS)
           return result;
@@ -398,7 +480,7 @@ index 001ceb4..c9bc642 100644
        struct drm_panfrost_submit submit = {
           .bo_handles = (uintptr_t)bos,
           .bo_handle_count = nr_bos,
-@@ -363,6 +468,21 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+@@ -363,6 +530,21 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
  #endif
     }
  
@@ -419,4 +501,138 @@ index 001ceb4..c9bc642 100644
 +
     if (PANVK_DEBUG(TRACE))
        pandecode_next_frame(dev->debug.decode_ctx);
+ 
+@@ -496,7 +678,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue,
+          /* Overlap within a command buffer, between batches with no barrier
+           * ordering later vertex work after earlier fragment work. */
+          const bool eligible = overlap && panvk_overlap_eligible(cmdbuf, batch);
+-         if (eligible && prev_eligible && batch->sync_epoch == prev_epoch) {
++         static int pairs = -1; /* TEMPORARY EXPERIMENT: PANVK_OVL_PAIRS=1 */
++         if (pairs < 0)
++            pairs = getenv("PANVK_OVL_PAIRS") != NULL;
++         if (eligible && prev_eligible && batch->sync_epoch == prev_epoch &&
++             !(pairs && overlap_mode == PANVK_OVERLAP_NEXT)) {
+             overlap_mode = PANVK_OVERLAP_NEXT;
+             bank ^= 1;
+          } else {
+diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
+index 297b438..11bdb37 100644
+--- a/src/panfrost/vulkan/panvk_device_memory.c
++++ b/src/panfrost/vulkan/panvk_device_memory.c
+@@ -3,6 +3,15 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include "jm/panvk_fb_log.h"
++#include <time.h>
++static inline unsigned long long
++panvk_dbg_mem_now(void)
++{
++   struct timespec ts;
++   clock_gettime(CLOCK_MONOTONIC, &ts);
++   return (unsigned long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++}
+ #include "genxml/decode.h"
+ 
+ #include "vulkan/util/vk_util.h"
+@@ -240,6 +249,10 @@ panvk_AllocateMemory(VkDevice _device,
+    }
+ 
+    mem->addr.dev = op.va.start;
++   /* TEMPORARY DEBUG: memory map log (PANVK_FB_LOG) */
++   panvk_fb_log("M t=%llu alloc va=0x%llx size=0x%llx\n", panvk_dbg_mem_now(),
++                (unsigned long long)mem->addr.dev,
++                (unsigned long long)pan_kmod_bo_size(mem->bo));
+ 
+    panvk_address_binding_report(device, &mem->vk.base, mem->addr.dev,
+                                 pan_kmod_bo_size(mem->bo),
+@@ -335,6 +348,9 @@ panvk_FreeMemory(VkDevice _device, VkDeviceMemory _mem,
+                                 pan_kmod_bo_size(mem->bo),
+                                 VK_DEVICE_ADDRESS_BINDING_TYPE_UNBIND_EXT);
+ 
++   panvk_fb_log("M t=%llu free va=0x%llx size=0x%llx\n", panvk_dbg_mem_now(),
++                (unsigned long long)mem->addr.dev,
++                (unsigned long long)pan_kmod_bo_size(mem->bo));
+    struct pan_kmod_vm_op op = {
+       .type = PAN_KMOD_VM_OP_TYPE_UNMAP,
+       .va = {
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 0c2be9c..8cdb3f5 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -1984,10 +1984,15 @@ bool
+ panvk_bc_format_emulated(const struct panvk_physical_device *physical_device,
+                          VkFormat format)
+ {
++   /* TEMPORARY EXPERIMENT: PANVK_BC_EMUL_ALL=1 emulates every BC format
++    * again (as before 3d1e041), native BC1-BC3 included. */
++   static int emul_all = -1;
++   if (emul_all < 0)
++      emul_all = getenv("PANVK_BC_EMUL_ALL") != NULL;
+    return panvk_format_is_bc(format) &&
+           panvk_bc_emul_enabled(physical_device) &&
+-          !bc_pipe_format_native(physical_device,
+-                                 vk_format_to_pipe_format(format));
++          (emul_all || !bc_pipe_format_native(physical_device,
++                                              vk_format_to_pipe_format(format)));
+ }
+ 
+ static VkFormatFeatureFlags2
+diff --git a/src/panfrost/vulkan/panvk_priv_bo.c b/src/panfrost/vulkan/panvk_priv_bo.c
+index 0ee8dff..ceb0772 100644
+--- a/src/panfrost/vulkan/panvk_priv_bo.c
++++ b/src/panfrost/vulkan/panvk_priv_bo.c
+@@ -3,6 +3,15 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include "jm/panvk_fb_log.h"
++#include <time.h>
++static inline unsigned long long
++panvk_dbg_mem_now(void)
++{
++   struct timespec ts;
++   clock_gettime(CLOCK_MONOTONIC, &ts);
++   return (unsigned long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++}
+ #include <assert.h>
+ 
+ #include "vk_alloc.h"
+@@ -79,6 +88,9 @@ panvk_priv_bo_create(struct panvk_device *dev, uint64_t size, uint32_t flags,
+    }
+ 
+    priv_bo->addr.dev = op.va.start;
++   panvk_fb_log("P t=%llu alloc va=0x%llx size=0x%llx\n", panvk_dbg_mem_now(),
++                (unsigned long long)priv_bo->addr.dev,
++                (unsigned long long)pan_kmod_bo_size(priv_bo->bo));
+ 
+    panvk_address_binding_report(dev, NULL, priv_bo->addr.dev,
+                                 pan_kmod_bo_size(priv_bo->bo),
+@@ -146,6 +158,9 @@ panvk_priv_bo_destroy(struct panvk_priv_bo *priv_bo)
+                             pan_kmod_bo_size(priv_bo->bo));
+    }
+ 
++   panvk_fb_log("P t=%llu free va=0x%llx size=0x%llx\n", panvk_dbg_mem_now(),
++                (unsigned long long)priv_bo->addr.dev,
++                (unsigned long long)pan_kmod_bo_size(priv_bo->bo));
+    struct pan_kmod_vm_op op = {
+       .type = PAN_KMOD_VM_OP_TYPE_UNMAP,
+       .va = {
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+index 04c8bc9..5491f0f 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+@@ -869,6 +869,13 @@ cmd_preload_color_attachments(struct panvk_cmd_buffer *cmdbuf,
+    struct panvk_frame_shader_key key = {
+       .type = PANVK_META_OBJECT_KEY_FB_COLOR_PRELOAD_SHADER,
+    };
++   /* TEMPORARY EXPERIMENT (upper bound only, renders wrongly):
++    * PANVK_DBG_NO_COLOR_PRELOAD=1 drops every colour image load. */
++   static int no_color_preload = -1;
++   if (no_color_preload < 0)
++      no_color_preload = getenv("PANVK_DBG_NO_COLOR_PRELOAD") != NULL;
++   if (no_color_preload)
++      return VK_SUCCESS;
+    if (!GENX(pan_fb_load_shader_key_fill)(&key.key, fb, load, false))
+       return VK_SUCCESS;
  

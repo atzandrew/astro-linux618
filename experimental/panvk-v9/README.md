@@ -485,6 +485,101 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     `patches/debug-hooks-fblog-dump.diff` and a Mesa stash). Panel-on
     Heaven runs tonight: 1 (w11-dx, Wine 11 test).
 
+- 2026-12-04 08:40-10:15: **DX11 hang chase, clean measurements.**
+  - The morning's hang rates (`/var/tmp/hang-rate.sh`, 50 s runs killed by
+    a cap) were mostly artifacts: killing Heaven while jobs are in flight
+    frees its BOs under the GPU, and the next run's first seconds show the
+    fault. All "fixes" tried that way (no UBO-gather compute in overlapped
+    chains, kbase-style pairs, committed bank heaps, no WB mmap, emulate
+    all BC) gave 1-5 of 5 with no consistent pattern; the overlap-off
+    control gave 2 of 5 and 5 of 6.
+  - New harness `/var/tmp/clean-rate.sh` (copy in the next commit): full
+    Phoronix runs that end on their own, 20 s apart, events timed from the
+    run start. Defaults (overlap off): 6 runs, **0 GPU faults/timeouts**,
+    5 finished at 12.95-13.11 FPS. Overlap on: 4 runs, **0 faults**,
+    3 finished at 12.78/13.04/13.18. The first run of each batch stalled
+    to the cap without a GPU event (log shows it got into device teardown
+    and stopped after a few BO frees: a Wine/Box64 exit stall, not the
+    driver).
+  - Memory hooks (`M`/`P` alloc/free lines in `PANVK_FB_LOG`,
+    `bench/prof/fault-owner.py`): the recurring fault VA 0x1AB4A0xx is a
+    16 KiB driver BO allocated 2.8 s after device creation and freed only at
+    device destroy, so those faults are teardown-time, which fits the
+    kill artifact.
+  - **The overlap gives nothing on DX11** (13.0 vs 13.05), unlike the Zink
+    replay (+15%). Not CPU-bound though: fdinfo during a run (profiling=1,
+    30 s mid-benchmark, summed over all panfrost fds) shows **fragment
+    ~100% busy, vertex/tiler 86%**; the busiest CPU thread (Heaven main)
+    ~55%, dxvk-cs 36%, 8 cores ~45% used overall. DX11 Heaven is GPU-bound
+    (fragment), so the overlap has no idle gaps to fill; gains now have to
+    come from GPU work per frame (shaders, passes, bandwidth).
+  - **Exit stall explained:** stack dump of a stalled run at 340 s: main
+    thread in futex (thrd_join), the X11 WSI "WSI swapchain event" thread in
+    poll (`x11_manage_event_queue` -> `xcb_wait_for_special_event`, waiting
+    for a Present event the headless Xwayland never sends), 15 Wine threads
+    in pipe reads. So `vkDestroySwapchainKHR` hangs in Mesa's X11 WSI, after
+    the benchmark; the score is already in Heaven's `log.html`.
+    `dxvk/hdx-virtual.sh` now reads the score from there and ends the run 15
+    s after Heaven logs `quit`. Not fixed in WSI (generic Mesa code).
+- 2026-12-04 10:30-12:00: **DX11 resolution, capture, per-pass and
+  per-shader cost.**
+  - **All headless DX11 numbers before 11:45 were at reduced resolution.**
+    KWin started with the user's config gives its virtual output the
+    panel's saved portrait orientation: Heaven's 1280x720 window became
+    726x720 (57% of the pixels; the 12.8-13.2 FPS above), fullscreen 600x800
+    (13.69/13.77). `dxvk/hdx-virtual.sh` now gives KWin an empty
+    `XDG_CONFIG_HOME` and runs fullscreen: exactly 1280x720. The Zink
+    capture and live Zink runs were at 1280x720 (checked: 1280x720 HDR
+    buffer), so earlier Zink-vs-DX11 comparisons were unfair to Zink.
+  - GFXReconstruct capture of DX11 works (`dxvk/hdx-capture.sh`, frames
+    2000-2239, 1.5 GB, 218 pipelines) but **does not replay**: DXVK uses
+    buffer device addresses, and without `bufferDeviceAddressCaptureReplay`
+    (PanVK exposes it only on v10+ with a large VA; panfrost places BOs
+    itself) replayed addresses differ: replay waits forever on a syncobj,
+    or with `--sync` page-faults (VA 0x27BFA048). DX11 is profiled live
+    instead.
+  - Live per-pass GPU time (`PANVK_GPU_TIME` + `PANVK_FB_LOG`,
+    `pass-gpu-time.py`, 726x720 run, serialized so absolute ms are
+    inflated): fragment 44.6 ms + vertex/tiler 24.4 ms per frame. Heaviest:
+    2048x2048 shadow depth (4.1 frag + 4.9 vtc), G-buffer (3 RT + z, 3.2 +
+    3.4), forward HDR + z (3.6 + 4.1), half-res post passes 5.3 / 3.9 ms.
+  - Per-draw shader stats over one frame (`pass-shader-stats.py LO HI
+    fbt gt`, 600x800 run):
+    - **Forward HDR pass (761 draws, 23 FS): load/store-bound.** Top FS
+      (155 draws): 255 instrs, LS 13.0 cycles vs FMA 4.3, 32 regs, 1 thread;
+      second (83 draws) the same; a third (21 draws, other pass) LS 11.0 vs
+      FMA 3.7. Vertex/tiler of that pass 19 ms serialized. Suspect DXVK
+      constant buffers read with LD from memory instead of pushed to FAU.
+    - **Two full-screen post shaders at half occupancy:** 1,916 instrs
+      (44.7 FMA cycles, T 20.5, 37 regs, 1 thread; 5.5 ms at 300x400) and
+      1,589 instrs (40.6 cycles, 34 regs, 1 thread). Just over the 32
+      register limit for 2 threads.
+    - These are compiler/driver targets (UBO push, register pressure), not
+      Vulkan conformance fixes.
+  - **Real 1280x720 DX11 baseline: 9.74 / 9.41 FPS** (0 faults, clean
+    exits), vs live Zink 13.13 at the same resolution: DX11 is ~27% slower.
+  - `PANVK_UBO_PUSH=64` (default 32 words): 9.76 / 9.54, i.e. noise.
+  - Shader dump (`BIFROST_MESA_DEBUG=shaders,statsfull`, cache off, 576
+    shaders): in every LS-bound fragment shader the LS cycles are all
+    `LD_PKA` (= UBO/SSBO load on v9), 11-18 per shader, ~1 per texture
+    sample. In the hottest one (LS 13, 32 regs) the loads look like
+    `LD_PKA.i96 rN, u23[1]` (handle from a FAU uniform, offset in a
+    register) and `LD_PKA.i128 0x0, r4` (constant offset, handle in a
+    register). The push pass (`push_ubo_instr`, `panvk_vX_shader.c`) only
+    takes loads whose handle and offset are both NIR constants, so none of
+    these qualify, which is why a bigger budget changes nothing. Next: find
+    why the handles are not constant (DXVK dynamic UBOs? panvk's dynamic
+    buffer lowering?) and whether uniform-offset loads can be pushed or at
+    least turned into one load per warp. Needs builds (Hydra).
+  - State at 12:15: Hydra still offline since 09:35, so nothing rebuilt
+    since 09:06. The Astro runs a debug build of the working tree (debug
+    hooks incl. the new memory log, `PANVK_BC_EMUL_ALL`, overlap
+    experiments; all env-gated, defaults = Mesa 87c25ae behaviour); the full
+    diff is `patches/debug-hooks-fblog-dump.diff`. panfrost `profiling` back
+    to 0.
+  - Hydra dropped off the LAN at 09:35 (no route to host); work continued
+    over direct ssh to the Astro, no builds possible meanwhile.
+
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (13.13 FPS 720p Medium, was 10.88),
