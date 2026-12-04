@@ -366,8 +366,25 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   fragment shader (pass 48) computes Inf where lavapipe does not.** Next:
   extract that draw's fragment shader (`gfxrecon-convert`/`-extract`),
   compare our compile with lavapipe's (precision: fp16 lowering, rcp/rsq).
+- 2026-12-03 22:25: **Heaven black rectangles FIXED** (Mesa 38ee9d6, patch
+  0019). Pass 48 is pipeline 8307 (frame 182 via `gfxrecon-convert --format
+  jsonl --include-binaries --file-per-frame`), fragment module 8306: a
+  depth-aware blur, R = sum(w_i*v_i)/sum(w_i) if sum > 0 else 1, weights
+  exp2(-(dz*k)^2), FPFastMathDefault 0x7000F (AllowRecip), no denorm mode.
+  At depth edges all weights underflow to subnormals; PanVK ran shaders
+  without a denorm mode in PRESERVE_SUBNORMALS, so "sum > 0" passed while
+  a*rcp(sum) overflowed -> Inf/NaN (lavapipe flushes: 1.0). Fix: on v9+,
+  FP32 subnormals are flushed (DX11 mode) unless the shader requests
+  preserve (`pan_shader_update_info`, `bi_compile_variant_nir`).
+  Replay: frames 164-170 and 182 0 black pixels, 49 fp16 targets of frame
+  182 without Inf/NaN, 0 faults. CTS float_controls/denorm/div subset
+  (13,932): 4,182 pass, 9,750 not supported, 0 fail, 0 crash. Live:
+  **Zink 10.72 FPS** (was 10.88), **DXVK 8.69 FPS** (was 8.59), no black
+  boxes (screenshots; user watched), bloom/exposure correct, 0 faults.
+  Debug hooks removed from the tree (kept as
+  `patches/debug-hooks-fblog-dump.diff`); Astro runs clean git-38ee9d6.
 
-## Where things stand (2026-12-03 03:00, updated 09:30)
+## Where things stand (2026-12-03 03:00, updated 22:25)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (10.88 FPS 720p Medium),
 CTS: FourFectVK's list at parity with their kbase results (assertions off),
@@ -377,9 +394,8 @@ Open, in rough priority order:
 1. ~~XFB winding/resume~~: fixed 2026-12-03 (shader-cache strides, above).
 2. ~~Multi-viewport scissor~~ fixed 2026-12-03 (empty scissor off-by-one); was: Multi-viewport scissor (`extended_dynamic_state.*.2_scissors_switch_clean`,
    GS writes `gl_ViewportIndex`, libpoly + per-viewport replay).
-3. Heaven's black rectangles: Inf from one fragment shader (pass 48 of
-   frame 182) spreading as NaN through post-processing (log 22:00); next:
-   that shader's compile vs lavapipe. Was: (not scissored clears; maybe
+3. ~~Heaven's black rectangles~~ fixed 2026-12-03 (FP32 subnormals flushed
+   by default, log 22:25). Was: (not scissored clears; maybe
    occlusion queries/conditional rendering or a specific post effect).
 4. Remaining assertion paths: compact IO in clipping tess/geom cases (all
    140 crashes of the assertion build),
@@ -388,7 +404,7 @@ Open, in rough priority order:
 5. Expose `shaderFloat16` on v9 (Brunux), then fp16 in vkpeak.
 6. Dolphin: waiting for game content / FIFO logs from the user.
 7. DXVK: D3D11 (64- and 32-bit) runs, BC emulation works, Heaven DX11
-   8.59 FPS vs Zink 10.88 (log 21:30). BC follow-ups:
+   8.69 FPS vs Zink 10.72 (log 22:25). BC follow-ups:
    native BC1-BC3 alongside emulated BC4-BC7; host image copy for emulated
    BC (2 CTS fails); 32-bit games (Box86/WoW64); newer Box64 for Wine >= 10.5.
 

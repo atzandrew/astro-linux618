@@ -1,0 +1,62 @@
+From 38ee9d6919d787e3ea2e7bbf9298f4753bdde502 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 22:10:36 -0800
+Subject: [PATCH] pan: flush FP32 subnormals on Valhall unless the shader asks
+ to preserve them
+
+Shaders without a denorm execution mode ran with subnormals preserved.
+Comparisons then see a subnormal as > 0 while fdiv, lowered to
+a * rcp(b), overflows on it. Unigine Heaven's depth-aware blur (via Zink)
+divides a weighted sum by the sum of weights, guarded by "sum > 0"; at
+depth edges every exp2 weight underflows, the guard passes and the blur
+writes Inf/NaN, which the bloom/exposure chain spreads into black blocks
+on screen. Lavapipe flushes and gets 1.0.
+
+Vulkan leaves the mode implementation-defined when the shader does not
+request one, so default to the DX11 flush mode (FP32 flushed, FP16 kept)
+on v9+; shaders that request preserve are unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/bifrost/bifrost_compile.c | 5 ++++-
+ src/panfrost/compiler/pan_compiler.c            | 8 ++++++++
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
+index 4e390d7..e2a0728 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_compile.c
++++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
+@@ -4323,7 +4323,10 @@ bi_compile_variant_nir(nir_shader *nir,
+    unsigned execution_mode = nir->info.float_controls_execution_mode;
+    ctx->rtz_fp16 = nir_is_rounding_mode_rtz(execution_mode, 16);
+    ctx->rtz_fp32 = nir_is_rounding_mode_rtz(execution_mode, 32);
+-   ctx->ftz_fp32 = nir_is_denorm_flush_to_zero(execution_mode, 32);
++   /* Same default as pan_shader_update_info(): flush FP32 subnormals on
++    * Valhall unless preserving them is requested. */
++   ctx->ftz_fp32 = nir_is_denorm_flush_to_zero(execution_mode, 32) ||
++                   (ctx->arch >= 9 && !nir_is_denorm_preserve(execution_mode, 32));
+ 
+    if (idvs == BI_IDVS_POSITION || idvs == BI_IDVS_VARYING) {
+       /* Specializing shaders for IDVS is destructive, so we need to
+diff --git a/src/panfrost/compiler/pan_compiler.c b/src/panfrost/compiler/pan_compiler.c
+index fc07b8a..f611d43 100644
+--- a/src/panfrost/compiler/pan_compiler.c
++++ b/src/panfrost/compiler/pan_compiler.c
+@@ -367,6 +367,14 @@ pan_shader_update_info(struct pan_shader_info *info, nir_shader *s,
+          assert(!nir_is_denorm_preserve(execution_mode, 32));
+          info->ftz_fp32 = true;
+       }
++
++      /* No FP32 denorm mode requested: flush (DX11 mode), which the APIs
++       * allow. Preserving subnormals makes comparisons see them while
++       * fdiv, lowered to a * rcp(b), overflows on them: a weighted average
++       * guarded by "sum > 0" then returns Inf/NaN when every weight
++       * underflows (Unigine Heaven's depth-aware blur via Zink). */
++      if (!info->ftz_fp32 && !nir_is_denorm_preserve(execution_mode, 32))
++         info->ftz_fp32 = true;
+    }
+ }
+ 
+-- 
+2.56.1
+

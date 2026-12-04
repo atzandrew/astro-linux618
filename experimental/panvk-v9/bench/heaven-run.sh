@@ -12,6 +12,9 @@
 #   - Heaven is killed and the panel switched off on any exit,
 #   - one line per launch is appended to /var/tmp/run-ledger.tsv:
 #     start end name shots panel_on_s result
+# PHORONIX=1: Heaven's timed benchmark (the 10.88 FPS setup); after the
+# screenshots the script waits for Heaven to finish (cap 600 s from launch)
+# and the ledger result gets fps=<FPS>.
 # Runs on the Astro.
 set -u
 NAME=$1 FIRST=$2 COUNT=$3 INTERVAL=$4; shift 4
@@ -21,6 +24,8 @@ export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 export XAUTHORITY=$(ls /run/user/1000/xauth_* | head -1)
 CAP=$(( 150 + FIRST + COUNT * (INTERVAL + 15) + 30 ))
+DEFINES=RELEASE,LANGUAGE_EN,QUALITY_MEDIUM,TESSELLATION_DISABLED
+[ "${PHORONIX:-0}" = 1 ] && DEFINES=PHORONIX,$DEFINES CAP=600
 START=$(date +%s) PID= RESULT=interrupted
 
 cleanup() {
@@ -30,7 +35,7 @@ cleanup() {
     local end=$(date +%s) shots=$(ls "$OUT"/*.png 2>/dev/null | wc -l)
     printf '%s\t%s\t%s\t%d\t%d\t%s\n' "$(date -d @$START +%H:%M:%S)" \
         "$(date -d @$end +%H:%M:%S)" "$NAME" "$shots" $(( end - START )) \
-        "$RESULT" >> "$LEDGER"
+        "$RESULT${FPS:+ fps=$FPS}" >> "$LEDGER"
     echo "$NAME: $shots shots, $(( end - START )) s, $RESULT, panel=$(cat /sys/class/drm/card*-DSI-1/dpms)"
 }
 trap cleanup EXIT
@@ -43,7 +48,7 @@ env LD_LIBRARY_PATH=./x64 MESA_LOADER_DRIVER_OVERRIDE=zink \
     PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 "$@" \
     stdbuf -oL -eL box64 ./heaven_x64 -project_name Heaven -data_path ../ \
     -engine_config ../data/heaven_4.0.cfg -system_script heaven/unigine.cpp \
-    -sound_app null -extern_define RELEASE,LANGUAGE_EN,QUALITY_MEDIUM,TESSELLATION_DISABLED \
+    -sound_app null -extern_define $DEFINES \
     -video_app opengl -video_multisample 0 -video_fullscreen 0 -video_mode -1 \
     -video_width 1280 -video_height 720 > /var/tmp/heaven-$NAME.log 2>&1 &
 PID=$!
@@ -63,4 +68,12 @@ for i in $(seq 1 "$COUNT"); do
         || echo "shot $i: spectacle failed or timed out" >&2
     [ "$i" -lt "$COUNT" ] && sleep "$INTERVAL"
 done
+if [ "${PHORONIX:-0}" = 1 ]; then
+    while kill -0 "$PID" 2>/dev/null; do
+        if [ $(( $(date +%s) - START )) -ge "$CAP" ]; then RESULT=capped; exit 1; fi
+        sleep 2
+    done
+    FPS=$(grep -m1 '^FPS:' "$LOG" | cut -f2)
+    grep -E '^(Time|Frames|FPS):' "$LOG"
+fi
 RESULT=ok
