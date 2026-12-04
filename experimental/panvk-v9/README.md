@@ -44,6 +44,9 @@ build of our git tree (not a Debian package). Separate from gemini-debian's
 | File | Runs on | What |
 |---|---|---|
 | `sync-to-hydra.sh` | LivingWall | rsync the Mesa tree + these scripts to Hydra `~/Build/panvk-v9/` (LAN, 192.168.0.218) |
+| `dxvk/setup-wine-dxvk.sh` | Astro | Wine + DXVK + 64-bit prefix under `/var/tmp` (`WINE_VER=10.0`) |
+| `dxvk/d3d11-run.sh` | Astro | one guarded Wine/DXVK run (cap, panel off, ledger line) |
+| `dxvk/d3d11-tri.cpp` | LivingWall | self-checking D3D11 triangle; `x86_64-w64-mingw32-g++`, build line in the file |
 | `build.sh` | Hydra | builds the `panvk-v9-build` image once (`Containerfile`), then the build; `clean` arg, `JOBS=` (default 4) |
 | `Containerfile` | Hydra | debian:trixie + Mesa build-deps (source from trixie-backports, libraries from trixie, as gemini-debian) |
 | `build-in-container.sh` | container | meson setup (first run), `ninja -k 0` (all errors in one log), install to `out/stage` |
@@ -87,10 +90,16 @@ Mesa +astro5 (GL, held) untouched.
   capture layer (built in `/var/tmp/gfxr`), explicit, so only loaded when an
   app asks for `VK_LAYER_LUNARG_gfxreconstruct`. Same Box64 loader reason.
   Remove = delete the file.
+- Wine 10.0 (Kron4ek x86-64 build, i386 parts moved aside) in
+  `/var/tmp/wine-10.0-amd64`, DXVK 3.2 in `/var/tmp/dxvk-3.2`, 64-bit prefix
+  `/var/tmp/wineprefix-dxvk` (`dxvk/setup-wine-dxvk.sh`). Nothing installed
+  system-wide.
 
 Removal of everything else = delete `/var/tmp/panvk-*`, `/var/tmp/cts`,
 `/var/tmp/heaven*`, `/var/tmp/bench`, `/var/tmp/gfxr*`, `/var/tmp/hab-*`,
-`/var/tmp/skiptest`, `/var/tmp/run-ledger.tsv`.
+`/var/tmp/skiptest`, `/var/tmp/run-ledger.tsv`, `/var/tmp/wine-*`,
+`/var/tmp/dxvk*`, `/var/tmp/wineprefix-dxvk`, `/var/tmp/d3d11-*`,
+`/var/tmp/setup-wine-dxvk.sh`.
 
 ## Mesa tree changes (on top of b105e70; exported as `patches/`)
 
@@ -292,6 +301,20 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   replay of frame 182 and compare with the capture's 49 passes.
   Run count and timing: `bench/run-ledger.tsv`.
 
+- 2026-12-03 21:00: **DXVK step 1, plumbing.** Box64 0.3.4 + Wine + DXVK 3.2
+  (`dxvk/`). Wine 11.23 aborts at start under this Box64
+  (`virtual.c: set_mem_area_state: Assertion !(size & granularity_mask)`;
+  Wine >= 10.5 aligns to the host page size, which emulators of this age
+  trip over), so Wine 10.0. Box64 cannot run Wine's 32-bit ELF loader, so
+  the prefix is pure win64 (32-bit games need Box86/WoW64 later). DXVK 3.2
+  then skips the G57: `textureCompressionBC` is a **required** feature and
+  this G57's TEXTURE_FEATURES_0 has no BC (ETC2/ASTC only). With
+  `PANVK_FAKE_BC=1` (debug flag, Mesa patch 0017) DXVK starts:
+  `dxvk/d3d11-tri.exe` (own test, no BC, runtime-compiled HLSL) at
+  D3D_FEATURE_LEVEL_11_0, immediate present, 300 frames 225 fps, read-back
+  pixels correct (PASS). 2 device runs (`dxvk-tri1` failed on BC, `dxvk-tri2`
+  ok). DXVK lists the G57 twice (two manifests reach the loader); harmless.
+
 ## Where things stand (2026-12-03 03:00, updated 09:30)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (10.88 FPS 720p Medium),
@@ -311,6 +334,10 @@ Open, in rough priority order:
    timeouts.
 5. Expose `shaderFloat16` on v9 (Brunux), then fp16 in vkpeak.
 6. Dolphin: waiting for game content / FIFO logs from the user.
+7. DXVK: D3D11 runs (log 21:00); needs **BC texture emulation** (decode to
+   RGBA8 on upload, Mesa's u_format S3TC/RGTC/BPTC decoders) before any
+   real game, since DXVK 3.2 requires the feature. Then Heaven DX11 for a
+   native GL / Zink / DXVK comparison.
 
 ## Related work (checked 2026-12-02)
 

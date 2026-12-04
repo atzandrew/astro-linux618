@@ -1,0 +1,32 @@
+From 9ac8843d4d2cafdd89bdc439510e087fc1a4fc6a Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 21:03:20 -0800
+Subject: [PATCH] panvk: PANVK_FAKE_BC=1 claims textureCompressionBC (debug,
+ for DXVK without BC textures)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_vX_physical_device.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_physical_device.c b/src/panfrost/vulkan/panvk_vX_physical_device.c
+index 72ea803..c3d86ca 100644
+--- a/src/panfrost/vulkan/panvk_vX_physical_device.c
++++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
+@@ -351,7 +351,12 @@ panvk_per_arch(get_physical_device_features)(
+       .samplerAnisotropy = true,
+       .textureCompressionETC2 = has_texture_compression_etc2(device),
+       .textureCompressionASTC_LDR = has_texture_compression_astc_ldr(device),
+-      .textureCompressionBC = has_texture_compression_bc(device),
++      /* DEBUG: PANVK_FAKE_BC=1 claims BC support without the formats, so
++       * DXVK (which requires the feature) can start on G57s whose
++       * TEXTURE_FEATURES lack BC. Only for apps that use no BC textures,
++       * until BC is emulated. */
++      .textureCompressionBC = has_texture_compression_bc(device) ||
++                              pan_env_flag("PANVK_FAKE_BC"),
+       .occlusionQueryPrecise = true,
+       /* PATCH v9: counted by the driver (panlib_stats_add). */
+       .pipelineStatisticsQuery = PAN_ARCH == 9 && !pan_env_flag("PANVK_V9_NO_STATS"),
+-- 
+2.56.1
+

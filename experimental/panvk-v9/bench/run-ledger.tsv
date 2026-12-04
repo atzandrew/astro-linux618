@@ -36,3 +36,5 @@
 08:50:49	08:51:08	draw-bisect	-	19	skip 140609 black=0.940 present
 08:51:08	08:51:27	draw-bisect	-	19	skip 140612 black=0.940 present
 08:51:27	08:51:46	draw-bisect	-	19	skip 140613 black=0.940 present
+21:00:33	21:01:05	dxvk-tri1	-	32	exit-2
+21:02:05	21:02:40	dxvk-tri2	-	35	ok
