@@ -343,6 +343,29 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   **Same black rectangles** as under Zink (user watched; screenshot t120):
   independent of the GL->VK layer, consistent with the capture finding
   (PanVK tile load/store). Native panfrost GL cannot run Heaven (GL 3.1).
+- 2026-12-03 22:00: **Heaven black rectangles: root cause narrowed**
+  (`patches/debug-hooks-fblog-dump.diff`, temporary, not in the tree's
+  commits: `PANVK_FB_LOG=<file>` logs every render pass and fragment batch,
+  `PANVK_DUMP_DRAWS=lo-hi` dumps each stored colour target after its
+  fragment job, untiled, to `/var/tmp/fbdump`; needs `PANVK_DEBUG=no_afbc`).
+  Replays of the capture on the BC-emulation build need
+  `PANVK_DEBUG=no_bc_emul`: the capture has BC1-BC3 images (Zink used them
+  natively at capture time), emulated BC images have another size, GFXR
+  binds at the captured offsets -> ~3-4k GPU faults and a garbage frame.
+  With it: 17 s, 0 faults, black box as before (0.94).
+  Frame 182 = 50 render passes; G-buffer and lighting passes are split into
+  5 and 8 batches by the tiler-heap budget, but turning that off
+  (`PANVK_TILER_BATCH_BUDGET=0`, 0 continuation batches) keeps the black:
+  not the split. Dumps (42 targets): lighting buffer clean; **Inf appears in
+  pass 48** (1 draw, 1280x360 RGBA16F, 3 isolated pixels, R channel = inf
+  where neighbours have R~0.55, G~6e-4), spreads to NaN in the following
+  passes (68-132 px in the 1280x720 HDR buffer, up to 18,963 px in the
+  half-res blur chain), the 1x1 luminance becomes Inf and the bloom chain
+  all 0/Inf. The final composite samples the NaN low-res texels: the
+  "16x16 tiles" are upscaled low-res texels, not GPU tiles. **Cause: one
+  fragment shader (pass 48) computes Inf where lavapipe does not.** Next:
+  extract that draw's fragment shader (`gfxrecon-convert`/`-extract`),
+  compare our compile with lavapipe's (precision: fp16 lowering, rcp/rsq).
 
 ## Where things stand (2026-12-03 03:00, updated 09:30)
 
@@ -354,8 +377,9 @@ Open, in rough priority order:
 1. ~~XFB winding/resume~~: fixed 2026-12-03 (shader-cache strides, above).
 2. ~~Multi-viewport scissor~~ fixed 2026-12-03 (empty scissor off-by-one); was: Multi-viewport scissor (`extended_dynamic_state.*.2_scissors_switch_clean`,
    GS writes `gl_ViewportIndex`, libpoly + per-viewport replay).
-3. Heaven's black rectangles: PanVK bug, whole 16x16 tiles, replayable
-   headless (see log 08:00-09:30); next step there. Was: (not scissored clears; maybe
+3. Heaven's black rectangles: Inf from one fragment shader (pass 48 of
+   frame 182) spreading as NaN through post-processing (log 22:00); next:
+   that shader's compile vs lavapipe. Was: (not scissored clears; maybe
    occlusion queries/conditional rendering or a specific post effect).
 4. Remaining assertion paths: compact IO in clipping tess/geom cases (all
    140 crashes of the assertion build),

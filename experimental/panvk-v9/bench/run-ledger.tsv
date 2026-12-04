@@ -43,3 +43,8 @@
 21:16:24	21:17:30	cts-bc1	-	66	headless 9549 cases
 21:22:05	21:22:35	dxvk-tri32	-	30	ok
 21:24:10	21:29:50	hdx-dx1	2	340	ok fps=8.59387
+21:36:56	21:42:57	fblog-replay	-	361	rc=0 headless
+21:44:18	21:54:21	replay-nolog	-	603	rc=124 faults=3937 headless
+21:54:48	21:55:05	fblog-replay2	-	17	rc=0 faults=0 no_bc_emul headless
+21:56:55	21:57:10	replay-nosplit	-	15	rc=0 faults=0 headless
+21:59:27	21:59:45	replay-dump	-	18	rc=0 faults=0 no_afbc headless

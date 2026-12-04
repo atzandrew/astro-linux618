@@ -1,0 +1,304 @@
+diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+index 2593924..e4ebd19 100644
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -33,6 +33,11 @@
+ 
+ struct panvk_batch {
+    struct list_head node;
++   /* TEMPORARY DEBUG (PANVK_DUMP_DRAWS, panvk_fb_log.h): colour targets to
++    * dump after this batch's fragment job, and the draw counter at close. */
++   const struct pan_image_view *dbg_dump_iv[8];
++   uint8_t dbg_dump_n;
++   uint32_t dbg_dump_draws;
+    struct util_dynarray jobs;
+    struct util_dynarray event_ops;
+    struct pan_jc vtc_jc;
+diff --git a/src/panfrost/vulkan/jm/panvk_fb_log.h b/src/panfrost/vulkan/jm/panvk_fb_log.h
+new file mode 100644
+index 0000000..44675a8
+--- /dev/null
++++ b/src/panfrost/vulkan/jm/panvk_fb_log.h
+@@ -0,0 +1,57 @@
++/* TEMPORARY DEBUG (Heaven black tiles): PANVK_FB_LOG=<file> appends one line
++ * per CmdBeginRendering ("RP") and one per fragment batch ("FB"), at record
++ * time. Unbuffered O_APPEND writes keep the order across translation units.
++ * panvk_v9_fb_log_draws counts recorded v9 draws (as the old
++ * PANVK_SKIP_DRAWS hook did), to place batches within a replayed frame. */
++#ifndef PANVK_FB_LOG_H
++#define PANVK_FB_LOG_H
++
++#include <fcntl.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++static inline int
++panvk_fb_log_fd(void)
++{
++   static int fd = -2;
++   if (fd == -2) {
++      const char *p = getenv("PANVK_FB_LOG");
++      fd = p ? open(p, O_WRONLY | O_CREAT | O_APPEND, 0644) : -1;
++   }
++   return fd;
++}
++
++static inline void __attribute__((format(printf, 1, 2)))
++panvk_fb_log(const char *fmt, ...)
++{
++   int fd = panvk_fb_log_fd();
++   if (fd < 0)
++      return;
++   char buf[2048];
++   va_list ap;
++   va_start(ap, fmt);
++   int n = vsnprintf(buf, sizeof(buf), fmt, ap);
++   va_end(ap);
++   if (n > 0)
++      write(fd, buf, n < (int)sizeof(buf) ? n : (int)sizeof(buf) - 1);
++}
++
++static inline bool
++panvk_dump_draws_match(uint32_t draws)
++{
++   static int inited;
++   static unsigned lo, hi;
++   if (!inited) {
++      const char *r = getenv("PANVK_DUMP_DRAWS");
++      if (!r || sscanf(r, "%u-%u", &lo, &hi) != 2)
++         lo = 1, hi = 0;
++      inited = 1;
++   }
++   return draws >= lo && draws <= hi;
++}
++
++#endif
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index a65a593..6903fa2 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -9,8 +9,12 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include "panvk_fb_log.h"
+ #include "util/u_atomic.h"
+ #include "genxml/gen_macros.h"
++#if PAN_ARCH == 9
++extern uint32_t panvk_v9_fb_log_draws; /* TEMPORARY DEBUG */
++#endif
+ 
+ #include "panvk_buffer.h"
+ #include "panvk_cmd_alloc.h"
+@@ -462,6 +466,51 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
+          return;
+       }
+ 
++#if PAN_ARCH == 9
++      if (render->fb.needs_store && panvk_dump_draws_match(panvk_v9_fb_log_draws)) {
++         batch->dbg_dump_draws = panvk_v9_fb_log_draws;
++         for (unsigned i = 0; i < render->fb.layout.rt_count && i < 8; i++)
++            if (fbd_info.store->rts[i].store && fbd_info.store->rts[i].iview)
++               batch->dbg_dump_iv[batch->dbg_dump_n++] = fbd_info.store->rts[i].iview;
++      }
++      if (panvk_fb_log_fd() >= 0) { /* TEMPORARY DEBUG */
++         const struct pan_fb_layout *l = &render->fb.layout;
++         const struct pan_fb_load *ld = fbd_info.load;
++         const struct pan_fb_store *st = fbd_info.store;
++         const struct pan_fb_clean_tile ct = GENX(pan_fb_get_clean_tile)(&fbd_info);
++         char rts[1024]; int n = 0;
++         for (unsigned i = 0; i < l->rt_count && i < PAN_MAX_RTS; i++) {
++            const struct pan_image *li = ld->rts[i].iview ?
++               pan_image_view_get_plane(ld->rts[i].iview, 0).image : NULL;
++            const struct pan_image *si = st->rts[i].iview ?
++               pan_image_view_get_plane(st->rts[i].iview, 0).image : NULL;
++            n += snprintf(rts + n, sizeof(rts) - n,
++                          " rt%u=%s:ld%d/%d%s:st%d%s:crc%d:li=%p:si=%p:mod=%llx", i,
++                          util_format_short_name(l->rt_formats[i]),
++                          ld->rts[i].in_bounds_load, ld->rts[i].border_load,
++                          ld->rts[i].always ? "A" : "", st->rts[i].store,
++                          st->rts[i].always ? "A" : "",
++                          st->rts[i].crc_header_addr != 0, (void *)li, (void *)si,
++                          si ? (unsigned long long)si->props.modifier : 0ull);
++         }
++         panvk_fb_log("FB cb=%p draws=%u first=%d last=%d tiler=%d layers=%u %ux%u tile=%u "
++                      "area=%d,%d-%d,%d tiling=%d,%d-%d,%d modes=%d,%d,%d ct=%x/%d/%d "
++                      "z=ld%d%s:st%d s=ld%d%s:st%d%s\n",
++                      (void *)cmdbuf, panvk_v9_fb_log_draws,
++                      render->fb.needs_load, render->fb.needs_store,
++                      batch->vtc_jc.first_tiler != NULL, batch->fb.layer_count,
++                      l->width_px, l->height_px, l->tile_size_px,
++                      l->render_area_px.min_x, l->render_area_px.min_y,
++                      l->render_area_px.max_x, l->render_area_px.max_y,
++                      l->tiling_area_px.min_x, l->tiling_area_px.min_y,
++                      l->tiling_area_px.max_x, l->tiling_area_px.max_y,
++                      fs.modes[0], fs.modes[1], fs.modes[2], ct.rts, ct.zs, ct.s,
++                      ld->z.in_bounds_load, ld->z.always ? "A" : "", st->zs.store,
++                      ld->s.in_bounds_load, ld->s.always ? "A" : "", st->s.store,
++                      rts);
++      }
++#endif
++
+       if (dev->frame_prof.passes) {
+          const struct pan_fb_layout *l = &render->fb.layout;
+          const struct pan_fb_load *ld = fbd_info.load;
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index bd262d5..7a9bd62 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -10,6 +10,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include "panvk_fb_log.h"
+ #include "util/u_atomic.h"
+ #include "genxml/gen_macros.h"
+ #include "pan_v9_trace.h"
+@@ -5277,10 +5278,13 @@ indirect_chain_done:
+    clear_dirty_after_draw(cmdbuf);
+ }
+ 
++uint32_t panvk_v9_fb_log_draws;
++
+ static void
+ panvk_cmd_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+                   struct panvk_draw_data *draw)
+ {
++   panvk_v9_fb_log_draws++; /* TEMPORARY DEBUG, panvk_fb_log.h */
+    if (vk_command_buffer_has_error(&cmdbuf->vk))
+       return;
+ 
+@@ -5491,6 +5495,38 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
+    struct panvk_cmd_graphics_state *state = &cmdbuf->state.gfx;
+    bool resuming = pRenderingInfo->flags & VK_RENDERING_RESUMING_BIT;
+ 
++   if (panvk_fb_log_fd() >= 0) { /* TEMPORARY DEBUG */
++      const VkRect2D *ra = &pRenderingInfo->renderArea;
++      char atts[1024]; int n = 0;
++      for (uint32_t i = 0; i < pRenderingInfo->colorAttachmentCount; i++) {
++         const VkRenderingAttachmentInfo *a = &pRenderingInfo->pColorAttachments[i];
++         VK_FROM_HANDLE(panvk_image_view, iv, a->imageView);
++         n += snprintf(atts + n, sizeof(atts) - n, " c%u=%p:%s:L%d:S%d%s", i,
++                       iv ? (void *)iv->vk.image : NULL,
++                       iv ? util_format_short_name(iv->pview.format) : "-",
++                       a->loadOp, a->storeOp,
++                       a->resolveImageView != VK_NULL_HANDLE ? ":R" : "");
++      }
++      const VkRenderingAttachmentInfo *za = pRenderingInfo->pDepthAttachment;
++      const VkRenderingAttachmentInfo *sa = pRenderingInfo->pStencilAttachment;
++      if (za && za->imageView) {
++         VK_FROM_HANDLE(panvk_image_view, iv, za->imageView);
++         n += snprintf(atts + n, sizeof(atts) - n, " z=%p:L%d:S%d",
++                       (void *)iv->vk.image, za->loadOp, za->storeOp);
++      }
++      if (sa && sa->imageView) {
++         VK_FROM_HANDLE(panvk_image_view, iv, sa->imageView);
++         n += snprintf(atts + n, sizeof(atts) - n, " s=%p:L%d:S%d",
++                       (void *)iv->vk.image, sa->loadOp, sa->storeOp);
++      }
++      panvk_fb_log("RP cb=%p draws=%u flags=0x%x area=%d,%d+%ux%u layers=%u vm=0x%x cur_batch=%d%s\n",
++                   (void *)cmdbuf, panvk_v9_fb_log_draws,
++                   pRenderingInfo->flags, ra->offset.x, ra->offset.y,
++                   ra->extent.width, ra->extent.height,
++                   pRenderingInfo->layerCount, pRenderingInfo->viewMask,
++                   cmdbuf->cur_batch != NULL, atts);
++   }
++
+    if (resuming && cmdbuf->cur_batch) {
+       state->render.flags = pRenderingInfo->flags;
+    } else {
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index a2f56b1..70fa5f7 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -36,6 +36,76 @@
+ #include "vk_framebuffer.h"
+ 
+ #include "drm-uapi/panfrost_drm.h"
++#include "pan_tiling.h"
++#include "panvk_device_memory.h"
++#include "drm-uapi/drm_fourcc.h"
++#include <sys/mman.h>
++#include <fcntl.h>
++#include <unistd.h>
++
++/* TEMPORARY DEBUG (Heaven black tiles): PANVK_DUMP_DRAWS=lo-hi (recorded in
++ * jm/panvk_vX_cmd_buffer.c) marks fragment batches that store a render pass;
++ * after their fragment job the queue waits and writes each colour target to
++ * /var/tmp/fbdump/<seq>_d<draws>_rt<i>_<fmt>_<w>x<h>.raw, untiled, tightly
++ * packed. Linear and 16x16 u-interleaved images only (use no_afbc). */
++static void
++panvk_dbg_dump_batch(struct panvk_gpu_queue *queue, struct panvk_batch *batch)
++{
++   static unsigned seq;
++   struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
++
++   drmSyncobjWait(dev->drm_fd, &queue->sync, 1, INT64_MAX, 0, NULL);
++   for (unsigned i = 0; i < batch->dbg_dump_n; i++) {
++      const struct pan_image_view *iv = batch->dbg_dump_iv[i];
++      struct pan_image_plane_ref pref = pan_image_view_get_plane(iv, 0);
++      const struct pan_image *pimg = pref.image;
++      if (!pimg)
++         continue;
++      const struct panvk_image_plane *pl =
++         container_of(pimg, struct panvk_image_plane, image);
++      const unsigned level = iv->first_level;
++      const struct pan_image_slice_layout *sl =
++         &pl->plane.layout.slices[level];
++      const uint64_t mod = pimg->props.modifier;
++      const unsigned w = u_minify(pimg->props.extent_px.width, level);
++      const unsigned h = u_minify(pimg->props.extent_px.height, level);
++      const unsigned bpp = util_format_get_blocksize(pimg->props.format);
++      const bool linear = mod == DRM_FORMAT_MOD_LINEAR;
++      if (!linear && mod != DRM_FORMAT_MOD_ARM_16X16_BLOCK_U_INTERLEAVED) {
++         fprintf(stderr, "fbdump: skip mod %llx\n", (unsigned long long)mod);
++         continue;
++      }
++      uint8_t *map = pan_kmod_bo_mmap(pl->mem->bo, PROT_READ, MAP_SHARED, NULL);
++      if (map == MAP_FAILED)
++         continue;
++      const uint8_t *src = map + pl->mem_offset + sl->offset_B +
++         (uint64_t)iv->first_layer_or_z_slice * sl->tiled_or_linear.surface_stride_B;
++      const unsigned aw = linear ? w : ALIGN_POT(w, 16);
++      const unsigned ah = linear ? h : ALIGN_POT(h, 16);
++      uint8_t *out = malloc((size_t)aw * ah * bpp);
++      if (linear) {
++         for (unsigned y = 0; y < h; y++)
++            memcpy(out + (size_t)y * aw * bpp,
++                   src + (uint64_t)y * sl->tiled_or_linear.row_stride_B, w * bpp);
++      } else {
++         pan_load_tiled_image(out, src, 0, 0, aw, ah, aw * bpp,
++                              sl->tiled_or_linear.row_stride_B,
++                              pimg->props.format, PAN_INTERLEAVE_NONE);
++      }
++      char path[256];
++      snprintf(path, sizeof(path), "/var/tmp/fbdump/%04u_d%u_rt%u_%s_%ux%u.raw",
++               seq, batch->dbg_dump_draws, i,
++               util_format_short_name(pimg->props.format), aw, ah);
++      int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
++      if (fd >= 0) {
++         write(fd, out, (size_t)aw * ah * bpp);
++         close(fd);
++      }
++      free(out);
++      munmap(map, pan_kmod_bo_size(pl->mem->bo));
++   }
++   seq++;
++}
+ 
+ #ifdef HAVE_PAN_KMOD_KBASE
+ static bool
+@@ -181,6 +251,9 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+          return result;
+    }
+ 
++   if (batch->dbg_dump_n) /* TEMPORARY DEBUG */
++      panvk_dbg_dump_batch(queue, batch);
++
+    if (PANVK_DEBUG(TRACE))
+       pandecode_next_frame(dev->debug.decode_ctx);
+ 
