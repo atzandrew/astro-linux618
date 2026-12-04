@@ -383,6 +383,17 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
   boxes (screenshots; user watched), bloom/exposure correct, 0 faults.
   Debug hooks removed from the tree (kept as
   `patches/debug-hooks-fblog-dump.diff`); Astro runs clean git-38ee9d6.
+- 2026-12-03 22:30: **BC1-BC3 native, BC4-BC7 emulated** (Mesa 3d1e041,
+  patch 0020): `panvk_bc_format_emulated()` decides per format; natively
+  sampled BC formats take the normal image path (no decoded plane,
+  tiled/AFBC, linear allowed). `bench/bc-test.sh` (now patches out the
+  upstream test's "every BC format optimal-only" rule, which only holds
+  for emulated formats): 16/16 device and reference checks pass. Capture
+  replay **without** `no_bc_emul`: 20 s, 0 faults, 0 black, GFXR's 159
+  format-query mismatch warnings gone. BC CTS sample (9,549): 3,112 pass
+  (+1,207 that were not supported before), same 2 fails
+  (`host_image_copy.query` on emulated BC5/BC7), 0 regressions.
+  Astro runs git-3d1e041.
 
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 
@@ -404,9 +415,9 @@ Open, in rough priority order:
 5. Expose `shaderFloat16` on v9 (Brunux), then fp16 in vkpeak.
 6. Dolphin: waiting for game content / FIFO logs from the user.
 7. DXVK: D3D11 (64- and 32-bit) runs, BC emulation works, Heaven DX11
-   8.69 FPS vs Zink 10.72 (log 22:25). BC follow-ups:
-   native BC1-BC3 alongside emulated BC4-BC7; host image copy for emulated
-   BC (2 CTS fails); 32-bit games (Box86/WoW64); newer Box64 for Wine >= 10.5.
+   8.69 FPS vs Zink 10.72 (log 22:25); BC1-BC3 native (log 22:30).
+   Follow-ups: host image copy for emulated BC (2 CTS fails); newer Box64
+   for Wine >= 10.5.
 
 ## Related work (checked 2026-12-02)
 

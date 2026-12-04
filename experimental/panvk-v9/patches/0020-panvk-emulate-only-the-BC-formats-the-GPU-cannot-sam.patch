@@ -1,0 +1,140 @@
+From 3d1e041738bcc9114b98224a3b91300f65e71814 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Thu, 3 Dec 2026 22:30:21 -0800
+Subject: [PATCH] panvk: emulate only the BC formats the GPU cannot sample
+
+BC emulation was all-or-nothing: on GPUs with BC1-BC3 but not BC4-BC7
+(this G57, the G610) every BC format got the raw + decoded planes. Decide
+per format instead (panvk_bc_format_emulated()): natively sampled formats
+take the normal path (no decoded copy, tiled/AFBC layouts, linear tiling
+allowed, no decode pass after uploads); the rest are emulated as before.
+textureCompressionBC is still exposed when any BC format is emulated.
+
+This also keeps image sizes of BC1-BC3 equal to the pre-emulation driver,
+so GFXReconstruct captures made then replay again (they bind at captured
+offsets).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/panvk_image.c           |  7 ++--
+ src/panfrost/vulkan/panvk_physical_device.c | 37 ++++++++++++++++-----
+ src/panfrost/vulkan/panvk_physical_device.h |  2 ++
+ 3 files changed, 33 insertions(+), 13 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_image.c b/src/panfrost/vulkan/panvk_image.c
+index cea5196..ba1c217 100644
+--- a/src/panfrost/vulkan/panvk_image.c
++++ b/src/panfrost/vulkan/panvk_image.c
+@@ -681,10 +681,9 @@ panvk_image_init(struct panvk_image *image,
+ {
+    /* Needs to happen early for some panvk_image_ helpers to work. */
+    image->plane_count = get_plane_count(image);
+-   image->bc_emul =
+-      panvk_format_is_bc(image->vk.format) &&
+-      panvk_bc_emul_enabled(
+-         to_panvk_physical_device(image->vk.base.device->physical));
++   image->bc_emul = panvk_bc_format_emulated(
++      to_panvk_physical_device(image->vk.base.device->physical),
++      image->vk.format);
+ 
+    /* Add any create/usage flags that might be needed for meta operations.
+     * This is run before the modifier selection because some
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index efd496e..c104b64 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -1944,6 +1944,17 @@ format_is_supported(struct panvk_physical_device *physical_device,
+    return true;
+ }
+ 
++static bool
++bc_pipe_format_native(const struct panvk_physical_device *physical_device,
++                      enum pipe_format pfmt)
++{
++   const struct pan_format fmt = physical_device->formats.all[pfmt];
++   uint32_t supported_compr_fmts =
++      pan_query_compressed_formats(&physical_device->kmod.dev->props);
++
++   return fmt.hw && (BITFIELD_BIT(fmt.texfeat_bit) & supported_compr_fmts);
++}
++
+ bool
+ panvk_bc_emul_enabled(const struct panvk_physical_device *physical_device)
+ {
+@@ -1958,18 +1969,27 @@ panvk_bc_emul_enabled(const struct panvk_physical_device *physical_device)
+       PIPE_FORMAT_RGTC2_SNORM,     PIPE_FORMAT_BPTC_RGB_FLOAT,
+       PIPE_FORMAT_BPTC_RGB_UFLOAT, PIPE_FORMAT_BPTC_RGBA_UNORM,
+    };
+-   uint32_t supported_compr_fmts =
+-      pan_query_compressed_formats(&physical_device->kmod.dev->props);
+-
+    for (unsigned i = 0; i < ARRAY_SIZE(bc_fmts); i++) {
+-      const struct pan_format fmt = physical_device->formats.all[bc_fmts[i]];
+-      if (!fmt.hw || !(BITFIELD_BIT(fmt.texfeat_bit) & supported_compr_fmts))
++      if (!bc_pipe_format_native(physical_device, bc_fmts[i]))
+          return true;
+    }
+ 
+    return false;
+ }
+ 
++/* A BC format is emulated only when the GPU cannot sample it: on this G57,
++ * BC1-BC3 stay native (no decoded copy, AFBC/tiled layouts, captures made
++ * before emulation keep their image sizes) and BC4-BC7 are emulated. */
++bool
++panvk_bc_format_emulated(const struct panvk_physical_device *physical_device,
++                         VkFormat format)
++{
++   return panvk_format_is_bc(format) &&
++          panvk_bc_emul_enabled(physical_device) &&
++          !bc_pipe_format_native(physical_device,
++                                 vk_format_to_pipe_format(format));
++}
++
+ static VkFormatFeatureFlags2
+ get_image_plane_format_features(struct panvk_physical_device *physical_device,
+                                 VkFormat format)
+@@ -1980,7 +2000,7 @@ get_image_plane_format_features(struct panvk_physical_device *physical_device,
+    unsigned arch = pan_arch(physical_device->kmod.dev->props.gpu_id);
+ 
+    /* Without emulation, BC formats take the native per-format path below. */
+-   if (panvk_format_is_bc(format) && panvk_bc_emul_enabled(physical_device)) {
++   if (panvk_bc_format_emulated(physical_device, format)) {
+       features = VK_FORMAT_FEATURE_2_TRANSFER_SRC_BIT |
+                  VK_FORMAT_FEATURE_2_TRANSFER_DST_BIT |
+                  VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT |
+@@ -2258,8 +2278,7 @@ panvk_GetPhysicalDeviceFormatProperties2(VkPhysicalDevice physicalDevice,
+    VkFormatFeatureFlags buffer_legacy =
+       vk_format_features2_to_features(buffer);
+ 
+-   const bool optimal_only = panvk_format_is_bc(format) &&
+-                             panvk_bc_emul_enabled(physical_device);
++   const bool optimal_only = panvk_bc_format_emulated(physical_device, format);
+ 
+    pFormatProperties->formatProperties = (VkFormatProperties){
+       .linearTilingFeatures = optimal_only ? 0 : tex_legacy,
+@@ -2511,7 +2530,7 @@ get_image_format_properties(struct panvk_physical_device *physical_device,
+       goto unsupported;
+    }
+ 
+-   if (panvk_format_is_bc(info->format) &&
++   if (panvk_bc_format_emulated(physical_device, info->format) &&
+        (info->tiling != VK_IMAGE_TILING_OPTIMAL ||
+         info->type == VK_IMAGE_TYPE_1D ||
+         (info->flags & (VK_IMAGE_CREATE_SPARSE_BINDING_BIT |
+diff --git a/src/panfrost/vulkan/panvk_physical_device.h b/src/panfrost/vulkan/panvk_physical_device.h
+index 332d939..6c77dc1 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.h
++++ b/src/panfrost/vulkan/panvk_physical_device.h
+@@ -168,6 +168,8 @@ VkDeviceSize
+ panvk_get_max_buffer_size(const struct panvk_physical_device *device);
+ 
+ bool panvk_bc_emul_enabled(const struct panvk_physical_device *device);
++bool panvk_bc_format_emulated(const struct panvk_physical_device *device,
++                              VkFormat format);
+ 
+ #ifdef PAN_ARCH
+ void panvk_per_arch(get_physical_device_extensions)(
+-- 
+2.56.1
+

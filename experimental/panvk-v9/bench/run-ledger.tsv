@@ -52,3 +52,8 @@
 22:10:30	22:11:47	cts-fc1	-	77	headless 13932 cases ftz-default
 22:12:17	22:17:04	ftz-zink	2	287	ok fps=10.7228
 22:17:29	22:22:47	hdx-ftz-dx	2	318	ok fps=8.69474
+22:27:24	22:27:24	bc_decode	-	0	rc=1
+22:27:29	22:27:29	bc_decode	-	0	rc=1
+22:28:06	22:28:06	bc_decode	-	0	rc=0
+22:28:17	22:28:37	replay-bcnative	-	20	rc=0 faults=0 headless
+22:28:59	22:30:13	cts-bc2	-	74	headless 9549 cases bc1-3 native
