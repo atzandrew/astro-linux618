@@ -1,5 +1,30 @@
+diff --git a/src/panfrost/perf/quick.c b/src/panfrost/perf/quick.c
+index 33d658d..6a75b8d 100644
+--- a/src/panfrost/perf/quick.c
++++ b/src/panfrost/perf/quick.c
+@@ -11,8 +11,10 @@
+ #include "pan_perf.h"
+ 
+ int
+-main(void)
++main(int argc, char **argv)
+ {
++   /* TEMPORARY DEBUG: optional sampling time in seconds (default 1). */
++   unsigned secs = argc > 1 ? atoi(argv[1]) : 1;
+    int fd = drmOpenWithType("panfrost", NULL, DRM_NODE_RENDER);
+ 
+    if (fd < 0) {
+@@ -36,7 +38,7 @@ main(void)
+       exit(1);
+    }
+ 
+-   sleep(1);
++   sleep(secs);
+ 
+    pan_perf_dump(perf);
+ 
 diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
-index 2593924..e4ebd19 100644
+index a024b7a..c7af1f0 100644
 --- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
 +++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
 @@ -33,6 +33,11 @@
@@ -78,7 +103,7 @@ index 0000000..44675a8
 +
 +#endif
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
-index a65a593..6903fa2 100644
+index 4745afa..31fd9e2 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
 @@ -9,8 +9,12 @@
@@ -94,13 +119,13 @@ index a65a593..6903fa2 100644
  
  #include "panvk_buffer.h"
  #include "panvk_cmd_alloc.h"
-@@ -462,6 +466,51 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
+@@ -463,6 +467,51 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
           return;
        }
  
 +#if PAN_ARCH == 9
++      batch->dbg_dump_draws = panvk_v9_fb_log_draws;
 +      if (render->fb.needs_store && panvk_dump_draws_match(panvk_v9_fb_log_draws)) {
-+         batch->dbg_dump_draws = panvk_v9_fb_log_draws;
 +         for (unsigned i = 0; i < render->fb.layout.rt_count && i < 8; i++)
 +            if (fbd_info.store->rts[i].store && fbd_info.store->rts[i].iview)
 +               batch->dbg_dump_iv[batch->dbg_dump_n++] = fbd_info.store->rts[i].iview;
@@ -147,7 +172,7 @@ index a65a593..6903fa2 100644
           const struct pan_fb_layout *l = &render->fb.layout;
           const struct pan_fb_load *ld = fbd_info.load;
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
-index bd262d5..7a9bd62 100644
+index 5ca533c..27a92b6 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
 @@ -10,6 +10,7 @@
@@ -158,7 +183,7 @@ index bd262d5..7a9bd62 100644
  #include "util/u_atomic.h"
  #include "genxml/gen_macros.h"
  #include "pan_v9_trace.h"
-@@ -5277,10 +5278,13 @@ indirect_chain_done:
+@@ -5294,13 +5295,41 @@ indirect_chain_done:
     clear_dirty_after_draw(cmdbuf);
  }
  
@@ -172,7 +197,35 @@ index bd262d5..7a9bd62 100644
     if (vk_command_buffer_has_error(&cmdbuf->vk))
        return;
  
-@@ -5491,6 +5495,38 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
++   /* TEMPORARY DEBUG: per-draw shader statistics in the PANVK_DUMP_DRAWS
++    * range ("D" lines in PANVK_FB_LOG). */
++   if (panvk_fb_log_fd() >= 0 && panvk_dump_draws_match(panvk_v9_fb_log_draws)) {
++      const struct panvk_shader_variant *fsv =
++         cmdbuf->state.gfx.fs.shader ?
++         panvk_shader_only_variant(cmdbuf->state.gfx.fs.shader) : NULL;
++      const struct panvk_shader_variant *vsv =
++         cmdbuf->state.gfx.vs.shader ?
++         panvk_shader_hw_variant(cmdbuf->state.gfx.vs.shader) : NULL;
++      const struct valhall_stats *f = fsv ? &fsv->info.stats.valhall : NULL;
++      const struct valhall_stats *v = vsv ? &vsv->info.stats.valhall : NULL;
++      panvk_fb_log("D draws=%u count=%u inst=%u fs=%p fs_instrs=%u fs_cyc=%.1f "
++                   "fs_fma=%.1f fs_cvt=%.1f fs_sfu=%.1f fs_v=%.1f fs_t=%.1f fs_ls=%.1f "
++                   "fs_threads=%u fs_regs=%u fs_spill=%u/%u fs_tls=%u "
++                   "vs=%p vs_instrs=%u vs_cyc=%.1f vs_regs=%u vs_spill=%u/%u\n",
++                   panvk_v9_fb_log_draws, draw->info.vertex.count,
++                   draw->info.instance.count, (void *)fsv,
++                   f ? f->instrs : 0, f ? f->cycles : 0, f ? f->fma : 0,
++                   f ? f->cvt : 0, f ? f->sfu : 0, f ? f->v : 0, f ? f->t : 0,
++                   f ? f->ls : 0, f ? f->threads : 0, f ? f->registers_used : 0,
++                   f ? f->spills : 0, f ? f->fills : 0, fsv ? fsv->info.tls_size : 0,
++                   (void *)vsv, v ? v->instrs : 0, v ? v->cycles : 0,
++                   v ? v->registers_used : 0, v ? v->spills : 0, v ? v->fills : 0);
++   }
++
+    panvk_per_arch(cmd_cond_render_begin)(cmdbuf);
+    if (!vk_command_buffer_has_error(&cmdbuf->vk))
+       panvk_cmd_draw_v9_impl(cmdbuf, draw);
+@@ -5508,6 +5537,38 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
     struct panvk_cmd_graphics_state *state = &cmdbuf->state.gfx;
     bool resuming = pRenderingInfo->flags & VK_RENDERING_RESUMING_BIT;
  
@@ -212,10 +265,10 @@ index bd262d5..7a9bd62 100644
        state->render.flags = pRenderingInfo->flags;
     } else {
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
-index a2f56b1..70fa5f7 100644
+index 001ceb4..c9bc642 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
-@@ -36,6 +36,76 @@
+@@ -36,6 +36,100 @@
  #include "vk_framebuffer.h"
  
  #include "drm-uapi/panfrost_drm.h"
@@ -231,6 +284,30 @@ index a2f56b1..70fa5f7 100644
 + * after their fragment job the queue waits and writes each colour target to
 + * /var/tmp/fbdump/<seq>_d<draws>_rt<i>_<fmt>_<w>x<h>.raw, untiled, tightly
 + * packed. Linear and 16x16 u-interleaved images only (use no_afbc). */
++/* TEMPORARY DEBUG: PANVK_GPU_TIME=<file> serializes every job chain (waits
++ * after each submit) and appends "T draws=<batch tag> vtc_us=<> frag_us=<>"
++ * per batch: wall time from submit to completion, i.e. GPU time plus a small
++ * submit/wait overhead. The tag is the draw counter at batch close, as in
++ * PANVK_FB_LOG lines. */
++static int
++panvk_gpu_time_fd(void)
++{
++   static int fd = -2;
++   if (fd == -2) {
++      const char *p = getenv("PANVK_GPU_TIME");
++      fd = p ? open(p, O_WRONLY | O_CREAT | O_APPEND, 0644) : -1;
++   }
++   return fd;
++}
++
++static uint64_t
++panvk_dbg_now_us(void)
++{
++   struct timespec ts;
++   clock_gettime(CLOCK_MONOTONIC, &ts);
++   return (uint64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++}
++
 +static void
 +panvk_dbg_dump_batch(struct panvk_gpu_queue *queue, struct panvk_batch *batch)
 +{
@@ -292,10 +369,51 @@ index a2f56b1..70fa5f7 100644
  
  #ifdef HAVE_PAN_KMOD_KBASE
  static bool
-@@ -181,6 +251,9 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+@@ -298,7 +392,12 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+       return vk_device_set_lost(&dev->vk,
+                                 "cache synchronization before submit failed");
+ 
++   const bool gpu_time = panvk_gpu_time_fd() >= 0;
++   uint64_t t_vtc = 0, t_frag = 0, t0 = 0;
++
+    if (batch->vtc_jc.first_job) {
++      if (gpu_time)
++         t0 = panvk_dbg_now_us();
+       struct drm_panfrost_submit submit = {
+          .bo_handles = (uintptr_t)bos,
+          .bo_handle_count = nr_bos,
+@@ -328,9 +427,15 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+       result = panvk_queue_submit_job_chain(queue, cmdbuf, &submit);
+       if (result != VK_SUCCESS)
           return result;
++      if (gpu_time) {
++         drmSyncobjWait(dev->drm_fd, &queue->sync, 1, INT64_MAX, 0, NULL);
++         t_vtc = panvk_dbg_now_us() - t0;
++      }
     }
  
+    if (batch->frag_jc.first_job) {
++      if (gpu_time)
++         t0 = panvk_dbg_now_us();
+       struct drm_panfrost_submit submit = {
+          .bo_handles = (uintptr_t)bos,
+          .bo_handle_count = nr_bos,
+@@ -363,6 +468,21 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+ #endif
+    }
+ 
++   if (gpu_time && batch->frag_jc.first_job) {
++      drmSyncobjWait(dev->drm_fd, &queue->sync, 1, INT64_MAX, 0, NULL);
++      t_frag = panvk_dbg_now_us() - t0;
++   }
++   if (gpu_time) {
++      char line[128];
++      int n = snprintf(line, sizeof(line), "T draws=%u vtc_us=%llu frag_us=%llu\n",
++                       batch->dbg_dump_draws, (unsigned long long)t_vtc,
++                       (unsigned long long)t_frag);
++      write(panvk_gpu_time_fd(), line, n);
++   }
++
 +   if (batch->dbg_dump_n) /* TEMPORARY DEBUG */
 +      panvk_dbg_dump_batch(queue, batch);
 +

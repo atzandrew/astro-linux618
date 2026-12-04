@@ -46,6 +46,8 @@ build of our git tree (not a Debian package). Separate from gemini-debian's
 | `sync-to-hydra.sh` | LivingWall | rsync the Mesa tree + these scripts to Hydra `~/Build/panvk-v9/` (LAN, 192.168.0.218) |
 | `dxvk/setup-wine-dxvk.sh` | Astro | Wine + DXVK + 64-bit prefix under `/var/tmp` (`WINE_VER=10.0`) |
 | `dxvk/d3d11-run.sh` | Astro | one guarded Wine/DXVK run (cap, panel off, ledger line) |
+| `bench/heaven-virtual.sh` | Astro | Heaven (Zink) benchmark in a private headless KWin, no panel or session needed |
+| `bench/prof/` | Astro/any | profiling tools of the night (see its README) |
 | `dxvk/heaven-dx11-run.sh` | Astro | one guarded Heaven DX11 Phoronix run (WoW64 Wine), FPS into the ledger |
 | `dxvk/d3d11-tri.cpp` | LivingWall | self-checking D3D11 triangle; `x86_64-w64-mingw32-g++`, build line in the file |
 | `build.sh` | Hydra | builds the `panvk-v9-build` image once (`Containerfile`), then the build; `clean` arg, `JOBS=` (default 4) |
@@ -439,11 +441,27 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     the last fragment job of its bank and is submitted without a BO list
     (no implicit dependency); fragment jobs keep the full list. 11.16 ->
     12.38 FPS; frames 100-244 byte-identical with it on/off, 0 faults.
-    Status: not yet committed to the Mesa tree, off by default, CTS A/B on
-    the synchronization-heavy groups running. A full mustpass-sample run
-    with it on was cut at ~90% by a requested power-off at 00:31
-    (`systemd-logind: The system will power off now!`, not a crash; no GPU
-    faults before it); partial counts were in line with the last full run.
+    A full mustpass-sample run with it on was cut at ~90% by a requested
+    power-off at 00:31 (`systemd-logind: The system will power off now!`,
+    not a crash; no GPU faults before it; partial counts in line with the
+    last full run). CTS A/B on the synchronization, render pass, draw,
+    query, transform feedback and copy groups (23,234 cases): identical
+    with it on and off (7,624 pass, 11 crash in both). **Committed on by
+    default** (Mesa fdc914c, patch 0024; `PANVK_JM_OVERLAP=0` disables).
+    Replay with both fixes (shader cache off): 12.16 FPS vs 9.7 at the
+    start of the night (+25%).
+  - Rejected: spilling to keep 32 registers / full occupancy
+    (`PAN_SPILL_FOR_OCCUPANCY`, experiment only): 7.87 FPS, much worse.
+  - Live check after the reboot: no desktop session (greeter only), so
+    `bench/heaven-virtual.sh` runs Heaven inside a private headless KWin
+    (`--virtual`, Xwayland, no panel). Old behaviour
+    (`PANVK_JM_OVERLAP=0 PANVK_TILER_BATCH_DIV=8`): 10.61 FPS, matching the
+    10.72 measured on the panel. **The same run with the new defaults was
+    not done**: stopped at 05:07, past the agreed 03:00.
+  - System state at the end: panfrost `profiling`=0 and `unstable_ioctls`=N
+    (reset by the reboot), Astro on git-fdc914c (no debug hooks; they are in
+    `patches/debug-hooks-fblog-dump.diff` and a Mesa stash). Panel-on
+    Heaven runs tonight: 1 (w11-dx, Wine 11 test).
 
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 
@@ -466,6 +484,7 @@ Open, in rough priority order:
 6. Dolphin: waiting for game content / FIFO logs from the user.
 7. DXVK: D3D11 (64- and 32-bit) runs, BC emulation works, Heaven DX11
    8.69 FPS vs Zink 10.72 (log 22:25); BC1-BC3 native (log 22:30).
+   Heaven DX11 not re-measured after the overnight fixes.
    Host image copy for emulated BC done (log 22:40). Follow-up: newer
    Box64 for Wine >= 10.5.
 
