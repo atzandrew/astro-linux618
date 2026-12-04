@@ -355,5 +355,18 @@ Open, in rough priority order:
 - [t70-pro-multi-os/mesa `panvk-v9`](https://github.com/t70-pro-multi-os/mesa):
   clean 11-commit series on Mesa main 2026-11-30, upstream queue; faults on
   the Astro (above).
+- [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android)
+  (checked 2026-12-03): universal v6-v14 kbase PanVK for Android, Mesa
+  5a07217f (2026-09-18), DXVK/vkd3d-proton focus. Its `jm-v9/` (31 patches)
+  is also FourFectVK lineage, kbase only, "experimental and partly broken".
+  **BC emulation to reuse:** `csf-v11/022` (BC1-7 compute decode into a
+  decoded plane next to the raw blocks; GLSL decoders from Granite/bcn_layer,
+  MIT), `039`/`040` (default on, ZERO_INITIALIZED), `108` (emulate unless
+  all BC formats are native; tested on a G57 MC2, which reports BC1-3 like
+  ours), `jm-v9/031` (JM barrier hook, build-only). v9 always takes the
+  compute path (`bc_gfx` needs v10+). Their lowmem transcoders (`197`/`206`
+  BC1-5 -> ETC2/EAC, `202` BC6H -> ASTC 4x4 HDR) are gated to v10+ but our
+  G57 has all those target formats natively. AFRC shadows (`151`, `180`,
+  `185`) are v10+ hardware only. Device test: `tests/dxvk/vulkan/bc/`.
 - Upstream: no open v9 JM PanVK MR. Relevant merged: !37969 (JM poly_heap),
   !44535 (Kraid compiler on all Valhall), !43414 (G68 model).
