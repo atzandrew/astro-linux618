@@ -501,6 +501,48 @@ behaviour the descriptors do not show. Next: hardware counters on Linux. Mesa's
 one (HWCPipe/libGPUCounters knows the G57) before PanVK's fragment time can be split into
 texture, ALU, load/store and external bandwidth like ARM's.
 
+## Hardware counters on Linux (pfcnt), compared counter by counter (2026-12-05 13:00 PST)
+
+`pfcnt/`: a static tool on panfrost's perfcnt ioctls (`unstable_ioctls=Y`; 200 ms dumps,
+the hardware clears on each sample, 64-bit sums), the dump layout from our kernel's
+panfrost (job manager, tiler, 2 L2, 19 core slots for shader_present 0x50005), and the
+Mali-G57 counter map generated from HWCPipe's own table (`make-g57-map.py` →
+`g57-counters.csv`, 151 counters, the names the Android runs print). `pfcnt-run.sh`
+mirrors `android-hwc.sh` (12 s window, 748 MHz); `compare.py SAMPLE` prints per-frame
+ARM vs PanVK. Data: `data/linux-pfcnt/`. Check: on hdr (parity) GPU active, fragment
+active, texture and bandwidth counters agree within 1-12%.
+
+Findings:
+
+1. **Same work, more shader instructions everywhere**: CVT-pipe instructions 3.1-8.4x
+   ARM's in every sample (hdr 0.9x is the exception), FMA 1.1-1.9x, and texture-filter
+   stall cycles 1.6-10x (the texture unit waiting for the shader). Static stats agree for
+   the limiting unit (malioc vs `BIFROST_MESA_DEBUG=statsfull`, cache off:
+   shadowmappingcascade's `scene.frag` LS 4.0 both, `depthpass.frag` V/T 0.25 both), but
+   Mesa spends extra CVT-pipe work (moves, selects, the discard as compare + branch +
+   `DISCARD` + `ATEST`). A compiler-quality item, spread thinly.
+2. **Render passes split by PanVK's tiler-heap budget** (the big one for instancing and
+   Sponza): instancing's single render pass is cut into two fragment batches every frame;
+   the second reloads colour and depth with a full-screen preload shader (FB log
+   `modes=2,3`, `ld2`). That is where 2.7x the rasterized quads, the late-ZS quads ARM
+   does not have, and the extra writes come from. The cut is `panvk_limit_tiler_batch`
+   (estimate vertices x instances x stride against half the heap plan; ARM's heap grows on
+   demand). A/B at 748 MHz, 0 GPU faults:
+
+   | Setting | instancing fps / frag ms | Sponza fps / frag ms | Heaven qfps |
+   |---|---|---|---|
+   | default (heap/2) | 47.4 / 7.12 | 58.7 / 12.82 | 11.13, 11.06 |
+   | `PANVK_TILER_BATCH_DIV=1` | 54.8 / 7.24 | 66.6 / 11.11 | 11.24 |
+   | `PANVK_TILER_BATCH_BUDGET=0` | **58.9 / 5.40** | **66.1 / 11.13** | **11.57** |
+
+   Without the split, instancing's fragment time is 1.2x ARM's (was 1.6x) and Sponza's
+   1.44x (was 1.66x). Heaven +4% is within one run's noise (sd ~1.2 fps per window).
+   Turning the budget off risks a heap overflow on heavier frames; a fix would make the
+   estimate tighter or let the heap grow (panfrost heap BOs grow on fault).
+3. The shadow pass (1.72x) is neither of these alone: same descriptors as ARM (section
+   above), not split, same static shader cost; its counters show the extra CVT work and
+   4x texture-filter stalls.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
