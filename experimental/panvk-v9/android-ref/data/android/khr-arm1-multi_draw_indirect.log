@@ -1,0 +1,3 @@
+12-05 11:55:36.559 13937 13967 E VulkanSamples: [error] Vulkan API version 1.2 is requested but only version 1.1 is supported.
+12-05 11:55:36.560 13937 13967 E VulkanSamples: [error] Error Message: Requested Vulkan API version is too high.
+12-05 11:55:36.560 13937 13967 E VulkanSamples: [error] Failed when running application Multi-Draw Indirect

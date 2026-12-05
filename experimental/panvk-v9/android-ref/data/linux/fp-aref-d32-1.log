@@ -1,0 +1,15 @@
+panvk-frame: profiling on (pid 45874), one line per 2 s
+panvk-frame t=3.2s | no presents seen | GPU busy 0% | process CPU 117% | per s: submit 0.00 ms, wait for GPU 0.00 ms, 0.0 submits, 0.0 passes
+panvk-frame t=18.5s | 0.1 fps, 1% low 0.1, worst 15311 ms, frame time 15311.4 +- 0.0 ms | GPU busy 0% | process CPU 187% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.10 ms, 0.0 submits, 0.0 passes
+panvk-frame t=24.2s | 17.9 fps, 1% low 4.2, worst 3720 ms, frame time 55.9 +- 369.4 ms | GPU busy 0% | process CPU 162% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.12 ms, 0.0 submits, 0.0 passes
+panvk-frame t=26.3s | 4.8 fps, 1% low 2.3, worst 429 ms, frame time 210.3 +- 82.5 ms | GPU busy 0% | process CPU 167% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.10 ms, 0.0 submits, 0.0 passes
+panvk-frame t=28.4s | 9.1 fps, 1% low 5.2, worst 194 ms, frame time 110.1 +- 33.0 ms | GPU busy 0% | process CPU 181% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.11 ms, 0.0 submits, 0.0 passes
+panvk-frame t=30.4s | 9.8 fps, 1% low 6.6, worst 150 ms, frame time 102.3 +- 17.5 ms | GPU busy 0% | process CPU 176% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.12 ms, 0.0 submits, 0.0 passes
+panvk-frame t=32.5s | 9.6 fps, 1% low 6.4, worst 157 ms, frame time 104.2 +- 30.7 ms | GPU busy 0% | process CPU 165% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.12 ms, 0.0 submits, 0.0 passes
+panvk-frame t=34.6s | 9.9 fps, 1% low 8.1, worst 123 ms, frame time 100.9 +- 8.8 ms | GPU busy 0% | process CPU 167% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.10 ms, 0.0 submits, 0.0 passes
+panvk-frame t=36.7s | 10.2 fps, 1% low 7.3, worst 137 ms, frame time 98.4 +- 14.5 ms | GPU busy 0% | process CPU 160% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.08 ms, 0.0 submits, 0.0 passes
+panvk-frame t=38.7s | 10.1 fps, 1% low 5.7, worst 175 ms, frame time 98.8 +- 29.1 ms | GPU busy 0% | process CPU 162% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.11 ms, 0.0 submits, 0.0 passes
+panvk-frame t=40.8s | 10.0 fps, 1% low 7.0, worst 144 ms, frame time 100.4 +- 23.2 ms | GPU busy 0% | process CPU 156% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.10 ms, 0.0 submits, 0.0 passes
+panvk-frame t=42.8s | 12.6 fps, 1% low 8.6, worst 117 ms, frame time 79.4 +- 12.5 ms | GPU busy 0% | process CPU 179% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.10 ms, 0.0 submits, 0.0 passes
+panvk-frame t=44.9s | 12.7 fps, 1% low 9.0, worst 112 ms, frame time 78.5 +- 14.2 ms | GPU busy 0% | process CPU 173% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.09 ms, 0.0 submits, 0.0 passes
+panvk-frame t=46.9s | 12.3 fps, 1% low 7.1, worst 141 ms, frame time 81.6 +- 16.5 ms | GPU busy 0% | process CPU 182% | per frame: submit 0.00 ms, wait for GPU 0.00 ms, present 0.10 ms, 0.0 submits, 0.0 passes

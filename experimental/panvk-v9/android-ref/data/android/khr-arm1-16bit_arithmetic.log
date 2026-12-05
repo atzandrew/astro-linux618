@@ -1,0 +1,3 @@
+12-05 11:54:04.298 13467 13497 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:54:04.298 13467 13497 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:54:04.324 13467 13497 I VulkanSamples: [info] Starting Benchmark for 16bit_arithmetic

@@ -1,0 +1,2 @@
+12-05 11:51:37.821 12419 12448 E VulkanSamples: [error] Error Message: Requested required feature <VkPhysicalDeviceFeatures::vertexPipelineStoresAndAtomics> is not supported
+12-05 11:51:37.821 12419 12448 E VulkanSamples: [error] Failed when running application Constant Data

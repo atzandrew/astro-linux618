@@ -1,0 +1,4 @@
+12-05 11:50:45.174 11993 12023 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:50:45.174 11993 12023 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:50:45.325 11993 12023 I VulkanSamples: [info] Starting Benchmark for layout_transitions
+12-05 11:51:01.163 11993 12023 I VulkanSamples: [info] Benchmark for Layout Transitions completed in 14.826374 seconds (ran 900 frames, averaged 60.702637 fps)

@@ -1,0 +1,1873 @@
+{
+   "deviceGroups" : [
+      {
+         "devices" : [ 0 ],
+         "subsetAllocation" : 0
+      }
+   ],
+   "devices" : [
+      {
+         "16bitStorageFeatures" : {
+            "storageBuffer16BitAccess" : 1,
+            "storageInputOutput16" : 1,
+            "storagePushConstant16" : 1,
+            "uniformAndStorageBuffer16BitAccess" : 1
+         },
+         "VK_KHR_driver_properties" : {
+            "driverPropertiesKHR" : {
+               "conformanceVersion" : {
+                  "major" : 1,
+                  "minor" : 2,
+                  "patch" : 0,
+                  "subminor" : 2
+               },
+               "driverID" : 9,
+               "driverInfo" : "v1.r26p0-01eac0.5f7271aae9a594243fb2cbe2e3ff5675",
+               "driverName" : "Mali-G57 MC4"
+            }
+         },
+         "VK_KHR_shader_float16_int8" : {
+            "shaderFloat16Int8FeaturesKHR" : {
+               "shaderFloat16" : 1,
+               "shaderInt8" : 1
+            }
+         },
+         "VK_KHR_variable_pointers" : {
+            "variablePointerFeaturesKHR" : {
+               "variablePointers" : 1,
+               "variablePointersStorageBuffer" : 1
+            }
+         },
+         "extensions" : [
+            {
+               "extensionName" : "VK_KHR_incremental_present",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_shared_presentable_image",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_GOOGLE_display_timing",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_16bit_storage",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_8bit_storage",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_bind_memory2",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_buffer_device_address",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_create_renderpass2",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_dedicated_allocation",
+               "specVersion" : 3
+            },
+            {
+               "extensionName" : "VK_KHR_depth_stencil_resolve",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_descriptor_update_template",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_device_group",
+               "specVersion" : 4
+            },
+            {
+               "extensionName" : "VK_KHR_driver_properties",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_external_fence",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_external_fence_fd",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_external_memory",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_external_memory_fd",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_external_semaphore",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_external_semaphore_fd",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_get_memory_requirements2",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_image_format_list",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_imageless_framebuffer",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_maintenance1",
+               "specVersion" : 2
+            },
+            {
+               "extensionName" : "VK_KHR_maintenance2",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_maintenance3",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_multiview",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_relaxed_block_layout",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_sampler_mirror_clamp_to_edge",
+               "specVersion" : 3
+            },
+            {
+               "extensionName" : "VK_KHR_sampler_ycbcr_conversion",
+               "specVersion" : 14
+            },
+            {
+               "extensionName" : "VK_KHR_separate_depth_stencil_layouts",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_shader_draw_parameters",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_shader_float16_int8",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_shader_float_controls",
+               "specVersion" : 4
+            },
+            {
+               "extensionName" : "VK_KHR_shader_subgroup_extended_types",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_spirv_1_4",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_storage_buffer_storage_class",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_timeline_semaphore",
+               "specVersion" : 2
+            },
+            {
+               "extensionName" : "VK_KHR_uniform_buffer_standard_layout",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_variable_pointers",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_KHR_vulkan_memory_model",
+               "specVersion" : 3
+            },
+            {
+               "extensionName" : "VK_EXT_astc_decode_mode",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_descriptor_indexing",
+               "specVersion" : 2
+            },
+            {
+               "extensionName" : "VK_EXT_fragment_density_map",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_global_priority",
+               "specVersion" : 2
+            },
+            {
+               "extensionName" : "VK_EXT_host_query_reset",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_index_type_uint8",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_inline_uniform_block",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_line_rasterization",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_queue_family_foreign",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_scalar_block_layout",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_separate_stencil_usage",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_texture_compression_astc_hdr",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_shader_subgroup_ballot",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_shader_subgroup_vote",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_transform_feedback",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_external_memory_dma_buf",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_EXT_image_drm_format_modifier",
+               "specVersion" : 1
+            },
+            {
+               "extensionName" : "VK_ANDROID_external_memory_android_hardware_buffer",
+               "specVersion" : 3
+            },
+            {
+               "extensionName" : "VK_KHR_swapchain",
+               "specVersion" : 70
+            }
+         ],
+         "externalFenceProperties" : [
+            [
+               8,
+               {
+                  "compatibleHandleTypes" : 8,
+                  "exportFromImportedHandleTypes" : 8,
+                  "externalFenceFeatures" : 3
+               }
+            ]
+         ],
+         "externalSemaphoreProperties" : [
+            [
+               16,
+               {
+                  "compatibleHandleTypes" : 16,
+                  "exportFromImportedHandleTypes" : 16,
+                  "externalSemaphoreFeatures" : 3
+               }
+            ]
+         ],
+         "features" : {
+            "alphaToOne" : 0,
+            "depthBiasClamp" : 1,
+            "depthBounds" : 0,
+            "depthClamp" : 1,
+            "drawIndirectFirstInstance" : 1,
+            "dualSrcBlend" : 0,
+            "fillModeNonSolid" : 0,
+            "fragmentStoresAndAtomics" : 1,
+            "fullDrawIndexUint32" : 1,
+            "geometryShader" : 1,
+            "imageCubeArray" : 1,
+            "independentBlend" : 1,
+            "inheritedQueries" : 0,
+            "largePoints" : 1,
+            "logicOp" : 0,
+            "multiDrawIndirect" : 0,
+            "multiViewport" : 0,
+            "occlusionQueryPrecise" : 1,
+            "pipelineStatisticsQuery" : 0,
+            "robustBufferAccess" : 1,
+            "sampleRateShading" : 1,
+            "samplerAnisotropy" : 1,
+            "shaderClipDistance" : 0,
+            "shaderCullDistance" : 0,
+            "shaderFloat64" : 0,
+            "shaderImageGatherExtended" : 1,
+            "shaderInt16" : 1,
+            "shaderInt64" : 0,
+            "shaderResourceMinLod" : 0,
+            "shaderResourceResidency" : 0,
+            "shaderSampledImageArrayDynamicIndexing" : 1,
+            "shaderStorageBufferArrayDynamicIndexing" : 1,
+            "shaderStorageImageArrayDynamicIndexing" : 1,
+            "shaderStorageImageExtendedFormats" : 1,
+            "shaderStorageImageMultisample" : 0,
+            "shaderStorageImageReadWithoutFormat" : 1,
+            "shaderStorageImageWriteWithoutFormat" : 1,
+            "shaderTessellationAndGeometryPointSize" : 0,
+            "shaderUniformBufferArrayDynamicIndexing" : 1,
+            "sparseBinding" : 0,
+            "sparseResidency16Samples" : 0,
+            "sparseResidency2Samples" : 0,
+            "sparseResidency4Samples" : 0,
+            "sparseResidency8Samples" : 0,
+            "sparseResidencyAliased" : 0,
+            "sparseResidencyBuffer" : 0,
+            "sparseResidencyImage2D" : 0,
+            "sparseResidencyImage3D" : 0,
+            "tessellationShader" : 1,
+            "textureCompressionASTC_LDR" : 1,
+            "textureCompressionBC" : 0,
+            "textureCompressionETC2" : 1,
+            "variableMultisampleRate" : 0,
+            "vertexPipelineStoresAndAtomics" : 0,
+            "wideLines" : 0
+         },
+         "formats" : [
+            [
+               1,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 447489,
+                  "optimalTilingFeatures" : 447489
+               }
+            ],
+            [
+               2,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449667,
+                  "optimalTilingFeatures" : 449667
+               }
+            ],
+            [
+               3,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449667,
+                  "optimalTilingFeatures" : 449667
+               }
+            ],
+            [
+               4,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               5,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               6,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449667,
+                  "optimalTilingFeatures" : 449667
+               }
+            ],
+            [
+               7,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449667,
+                  "optimalTilingFeatures" : 449667
+               }
+            ],
+            [
+               8,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               9,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               10,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               11,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               12,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               13,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               14,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               15,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449665,
+                  "optimalTilingFeatures" : 449665
+               }
+            ],
+            [
+               16,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 17227139,
+                  "optimalTilingFeatures" : 17227139
+               }
+            ],
+            [
+               17,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               18,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               19,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               20,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               21,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               22,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449665,
+                  "optimalTilingFeatures" : 449665
+               }
+            ],
+            [
+               23,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 449921,
+                  "optimalTilingFeatures" : 449921
+               }
+            ],
+            [
+               24,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 447489,
+                  "optimalTilingFeatures" : 447489
+               }
+            ],
+            [
+               25,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               26,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               27,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               28,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               29,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449665,
+                  "optimalTilingFeatures" : 449667
+               }
+            ],
+            [
+               30,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449921,
+                  "optimalTilingFeatures" : 449921
+               }
+            ],
+            [
+               31,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 447489,
+                  "optimalTilingFeatures" : 447489
+               }
+            ],
+            [
+               34,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               35,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               36,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449667,
+                  "optimalTilingFeatures" : 449667
+               }
+            ],
+            [
+               37,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               38,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               39,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               40,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               41,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               42,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               43,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               44,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               45,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 447489,
+                  "optimalTilingFeatures" : 447489
+               }
+            ],
+            [
+               48,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               49,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               50,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               51,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               52,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               53,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               54,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               55,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               56,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               57,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               58,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 187779,
+                  "optimalTilingFeatures" : 187779
+               }
+            ],
+            [
+               62,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 181251,
+                  "optimalTilingFeatures" : 181251
+               }
+            ],
+            [
+               63,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               64,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               65,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               66,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               67,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               68,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 183427,
+                  "optimalTilingFeatures" : 183427
+               }
+            ],
+            [
+               69,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 181249,
+                  "optimalTilingFeatures" : 181249
+               }
+            ],
+            [
+               70,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 56707,
+                  "optimalTilingFeatures" : 56707
+               }
+            ],
+            [
+               71,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 56707,
+                  "optimalTilingFeatures" : 56707
+               }
+            ],
+            [
+               72,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               73,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               74,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               75,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               76,
+               {
+                  "bufferFeatures" : 72,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               77,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52611,
+                  "optimalTilingFeatures" : 52611
+               }
+            ],
+            [
+               78,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52611,
+                  "optimalTilingFeatures" : 52611
+               }
+            ],
+            [
+               79,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               80,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               81,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               82,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               83,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               84,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 50177,
+                  "optimalTilingFeatures" : 50177
+               }
+            ],
+            [
+               85,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 50177,
+                  "optimalTilingFeatures" : 50177
+               }
+            ],
+            [
+               86,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               87,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               88,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 50177,
+                  "optimalTilingFeatures" : 50177
+               }
+            ],
+            [
+               89,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 50177,
+                  "optimalTilingFeatures" : 50177
+               }
+            ],
+            [
+               90,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 449921,
+                  "optimalTilingFeatures" : 449921
+               }
+            ],
+            [
+               91,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 183683,
+                  "optimalTilingFeatures" : 183683
+               }
+            ],
+            [
+               92,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52611,
+                  "optimalTilingFeatures" : 52611
+               }
+            ],
+            [
+               93,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               94,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 0
+               }
+            ],
+            [
+               95,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               96,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               97,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 449923,
+                  "optimalTilingFeatures" : 449923
+               }
+            ],
+            [
+               98,
+               {
+                  "bufferFeatures" : 120,
+                  "linearTilingFeatures" : 52359,
+                  "optimalTilingFeatures" : 52359
+               }
+            ],
+            [
+               99,
+               {
+                  "bufferFeatures" : 120,
+                  "linearTilingFeatures" : 52359,
+                  "optimalTilingFeatures" : 52359
+               }
+            ],
+            [
+               100,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 56451,
+                  "optimalTilingFeatures" : 56451
+               }
+            ],
+            [
+               101,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               102,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               103,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 56451,
+                  "optimalTilingFeatures" : 56451
+               }
+            ],
+            [
+               104,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 50177,
+                  "optimalTilingFeatures" : 50177
+               }
+            ],
+            [
+               105,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 50177,
+                  "optimalTilingFeatures" : 50177
+               }
+            ],
+            [
+               106,
+               {
+                  "bufferFeatures" : 64,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               107,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               108,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 52355,
+                  "optimalTilingFeatures" : 52355
+               }
+            ],
+            [
+               109,
+               {
+                  "bufferFeatures" : 88,
+                  "linearTilingFeatures" : 56451,
+                  "optimalTilingFeatures" : 56451
+               }
+            ],
+            [
+               122,
+               {
+                  "bufferFeatures" : 8,
+                  "linearTilingFeatures" : 56707,
+                  "optimalTilingFeatures" : 56707
+               }
+            ],
+            [
+               123,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54659,
+                  "optimalTilingFeatures" : 54659
+               }
+            ],
+            [
+               124,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 56833,
+                  "optimalTilingFeatures" : 56833
+               }
+            ],
+            [
+               125,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 56833,
+                  "optimalTilingFeatures" : 56833
+               }
+            ],
+            [
+               126,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 56833,
+                  "optimalTilingFeatures" : 56833
+               }
+            ],
+            [
+               127,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 52737,
+                  "optimalTilingFeatures" : 52737
+               }
+            ],
+            [
+               129,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 56833,
+                  "optimalTilingFeatures" : 56833
+               }
+            ],
+            [
+               130,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 0,
+                  "optimalTilingFeatures" : 56833
+               }
+            ],
+            [
+               147,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               148,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               149,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               150,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               151,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               152,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               153,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               154,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               155,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               156,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               157,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               158,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               159,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               160,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               161,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               162,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               163,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               164,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               165,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               166,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               167,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               168,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               169,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               170,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               171,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               172,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               173,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               174,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               175,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               176,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               177,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               178,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               179,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               180,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               181,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               182,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               183,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               184,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 54273,
+                  "optimalTilingFeatures" : 54273
+               }
+            ],
+            [
+               1000156000,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 8835073,
+                  "optimalTilingFeatures" : 8835073
+               }
+            ],
+            [
+               1000156001,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 8835073,
+                  "optimalTilingFeatures" : 8835073
+               }
+            ],
+            [
+               1000156002,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 13029377,
+                  "optimalTilingFeatures" : 13029377
+               }
+            ],
+            [
+               1000156003,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 13029377,
+                  "optimalTilingFeatures" : 13029377
+               }
+            ],
+            [
+               1000156004,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 13029377,
+                  "optimalTilingFeatures" : 13029377
+               }
+            ],
+            [
+               1000156005,
+               {
+                  "bufferFeatures" : 0,
+                  "linearTilingFeatures" : 13029377,
+                  "optimalTilingFeatures" : 13029377
+               }
+            ]
+         ],
+         "idProperties" : {
+            "deviceLUID" : [ 0, 0, 0, 0, 0, 0, 0, 0 ],
+            "deviceLUIDValid" : 0,
+            "deviceNodeMask" : 0,
+            "deviceUUID" : [ 0, 0, 147, 144, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+            "driverUUID" : [
+               131,
+               165,
+               225,
+               130,
+               137,
+               183,
+               44,
+               115,
+               112,
+               45,
+               200,
+               41,
+               229,
+               141,
+               80,
+               152
+            ]
+         },
+         "layers" : [],
+         "maintenance3Properties" : {
+            "maxMemoryAllocationSize" : "0x00000001d926c000",
+            "maxPerSetDescriptors" : 500000
+         },
+         "memory" : {
+            "memoryHeapCount" : 1,
+            "memoryHeaps" : [
+               {
+                  "flags" : 1,
+                  "size" : "0x00000001d926c000"
+               }
+            ],
+            "memoryTypeCount" : 3,
+            "memoryTypes" : [
+               {
+                  "heapIndex" : 0,
+                  "propertyFlags" : 7
+               },
+               {
+                  "heapIndex" : 0,
+                  "propertyFlags" : 11
+               },
+               {
+                  "heapIndex" : 0,
+                  "propertyFlags" : 17
+               }
+            ]
+         },
+         "multiviewFeatures" : {
+            "multiview" : 1,
+            "multiviewGeometryShader" : 0,
+            "multiviewTessellationShader" : 0
+         },
+         "multiviewProperties" : {
+            "maxMultiviewInstanceIndex" : 4294967295,
+            "maxMultiviewViewCount" : 8
+         },
+         "pointClippingProperties" : {
+            "pointClippingBehavior" : 1
+         },
+         "properties" : {
+            "apiVersion" : 4198531,
+            "deviceID" : 2425552896,
+            "deviceName" : "Mali-G57 MC4",
+            "deviceType" : 1,
+            "driverVersion" : 109051904,
+            "limits" : {
+               "bufferImageGranularity" : "0x0000000000001000",
+               "discreteQueuePriorities" : 2,
+               "framebufferColorSampleCounts" : 13,
+               "framebufferDepthSampleCounts" : 13,
+               "framebufferNoAttachmentsSampleCounts" : 29,
+               "framebufferStencilSampleCounts" : 13,
+               "lineWidthGranularity" : 0,
+               "lineWidthRange" : [ 1, 1 ],
+               "maxBoundDescriptorSets" : 4,
+               "maxClipDistances" : 0,
+               "maxColorAttachments" : 8,
+               "maxCombinedClipAndCullDistances" : 0,
+               "maxComputeSharedMemorySize" : 32768,
+               "maxComputeWorkGroupCount" : [ 4294967295, 4294967295, 4294967295 ],
+               "maxComputeWorkGroupInvocations" : 512,
+               "maxComputeWorkGroupSize" : [ 512, 512, 512 ],
+               "maxCullDistances" : 0,
+               "maxDescriptorSetInputAttachments" : 9,
+               "maxDescriptorSetSampledImages" : 500000,
+               "maxDescriptorSetSamplers" : 500000,
+               "maxDescriptorSetStorageBuffers" : 500000,
+               "maxDescriptorSetStorageBuffersDynamic" : 32,
+               "maxDescriptorSetStorageImages" : 500000,
+               "maxDescriptorSetUniformBuffers" : 216,
+               "maxDescriptorSetUniformBuffersDynamic" : 32,
+               "maxDrawIndexedIndexValue" : 4294967295,
+               "maxDrawIndirectCount" : 1,
+               "maxFragmentCombinedOutputResources" : 1000008,
+               "maxFragmentDualSrcAttachments" : 0,
+               "maxFragmentInputComponents" : 128,
+               "maxFragmentOutputAttachments" : 8,
+               "maxFramebufferHeight" : 16383,
+               "maxFramebufferLayers" : 256,
+               "maxFramebufferWidth" : 16383,
+               "maxGeometryInputComponents" : 64,
+               "maxGeometryOutputComponents" : 128,
+               "maxGeometryOutputVertices" : 256,
+               "maxGeometryShaderInvocations" : 32,
+               "maxGeometryTotalOutputComponents" : 1024,
+               "maxImageArrayLayers" : 1024,
+               "maxImageDimension1D" : 16384,
+               "maxImageDimension2D" : 16383,
+               "maxImageDimension3D" : 16383,
+               "maxImageDimensionCube" : 16383,
+               "maxInterpolationOffset" : 0.5,
+               "maxMemoryAllocationCount" : 4294967295,
+               "maxPerStageDescriptorInputAttachments" : 9,
+               "maxPerStageDescriptorSampledImages" : 500000,
+               "maxPerStageDescriptorSamplers" : 500000,
+               "maxPerStageDescriptorStorageBuffers" : 500000,
+               "maxPerStageDescriptorStorageImages" : 500000,
+               "maxPerStageDescriptorUniformBuffers" : 36,
+               "maxPerStageResources" : 500000,
+               "maxPushConstantsSize" : 256,
+               "maxSampleMaskWords" : 1,
+               "maxSamplerAllocationCount" : 4294967295,
+               "maxSamplerAnisotropy" : 16,
+               "maxSamplerLodBias" : 255,
+               "maxStorageBufferRange" : 268435456,
+               "maxTessellationControlPerPatchOutputComponents" : 120,
+               "maxTessellationControlPerVertexInputComponents" : 128,
+               "maxTessellationControlPerVertexOutputComponents" : 128,
+               "maxTessellationControlTotalOutputComponents" : 4096,
+               "maxTessellationEvaluationInputComponents" : 128,
+               "maxTessellationEvaluationOutputComponents" : 128,
+               "maxTessellationGenerationLevel" : 64,
+               "maxTessellationPatchSize" : 32,
+               "maxTexelBufferElements" : 65536,
+               "maxTexelGatherOffset" : 7,
+               "maxTexelOffset" : 7,
+               "maxUniformBufferRange" : 65536,
+               "maxVertexInputAttributeOffset" : 2047,
+               "maxVertexInputAttributes" : 32,
+               "maxVertexInputBindingStride" : 2048,
+               "maxVertexInputBindings" : 32,
+               "maxVertexOutputComponents" : 128,
+               "maxViewportDimensions" : [ 16383, 16383 ],
+               "maxViewports" : 1,
+               "minInterpolationOffset" : -0.5,
+               "minMemoryMapAlignment" : "0x0000000000000040",
+               "minStorageBufferOffsetAlignment" : "0x0000000000000040",
+               "minTexelBufferOffsetAlignment" : "0x0000000000000040",
+               "minTexelGatherOffset" : -8,
+               "minTexelOffset" : -8,
+               "minUniformBufferOffsetAlignment" : "0x0000000000000010",
+               "mipmapPrecisionBits" : 8,
+               "nonCoherentAtomSize" : "0x0000000000000040",
+               "optimalBufferCopyOffsetAlignment" : "0x0000000000000040",
+               "optimalBufferCopyRowPitchAlignment" : "0x0000000000000040",
+               "pointSizeGranularity" : 0.0625,
+               "pointSizeRange" : [ 1, 1024 ],
+               "sampledImageColorSampleCounts" : 13,
+               "sampledImageDepthSampleCounts" : 13,
+               "sampledImageIntegerSampleCounts" : 13,
+               "sampledImageStencilSampleCounts" : 13,
+               "sparseAddressSpaceSize" : "0x0000000000000000",
+               "standardSampleLocations" : 1,
+               "storageImageSampleCounts" : 1,
+               "strictLines" : 1,
+               "subPixelInterpolationOffsetBits" : 4,
+               "subPixelPrecisionBits" : 8,
+               "subTexelPrecisionBits" : 8,
+               "timestampComputeAndGraphics" : 0,
+               "timestampPeriod" : 0,
+               "viewportBoundsRange" : [ -32766, 32765 ],
+               "viewportSubPixelBits" : 0
+            },
+            "pipelineCacheUUID" : [
+               174,
+               114,
+               241,
+               85,
+               181,
+               208,
+               209,
+               171,
+               227,
+               69,
+               238,
+               254,
+               153,
+               0,
+               185,
+               88
+            ],
+            "sparseProperties" : {
+               "residencyAlignedMipSize" : 0,
+               "residencyNonResidentStrict" : 0,
+               "residencyStandard2DBlockShape" : 0,
+               "residencyStandard2DMultisampleBlockShape" : 0,
+               "residencyStandard3DBlockShape" : 0
+            },
+            "vendorID" : 5045
+         },
+         "protectedMemoryFeatures" : {
+            "protectedMemory" : 0
+         },
+         "queues" : [
+            {
+               "minImageTransferGranularity" : {
+                  "depth" : 1,
+                  "height" : 1,
+                  "width" : 1
+               },
+               "queueCount" : 2,
+               "queueFlags" : 7,
+               "timestampValidBits" : 0
+            }
+         ],
+         "samplerYcbcrConversionFeatures" : {
+            "samplerYcbcrConversion" : 1
+         },
+         "shaderDrawParameterFeatures" : {
+            "shaderDrawParameters" : 1
+         },
+         "subgroupProperties" : {
+            "quadOperationsInAllStages" : 0,
+            "subgroupSize" : 16,
+            "supportedOperations" : 207,
+            "supportedStages" : 48
+         },
+         "variablePointerFeatures" : {
+            "variablePointers" : 1,
+            "variablePointersStorageBuffer" : 1
+         }
+      }
+   ],
+   "extensions" : [
+      {
+         "extensionName" : "VK_KHR_surface",
+         "specVersion" : 25
+      },
+      {
+         "extensionName" : "VK_KHR_android_surface",
+         "specVersion" : 6
+      },
+      {
+         "extensionName" : "VK_EXT_swapchain_colorspace",
+         "specVersion" : 4
+      },
+      {
+         "extensionName" : "VK_KHR_get_surface_capabilities2",
+         "specVersion" : 1
+      },
+      {
+         "extensionName" : "VK_EXT_debug_report",
+         "specVersion" : 9
+      },
+      {
+         "extensionName" : "VK_KHR_device_group_creation",
+         "specVersion" : 1
+      },
+      {
+         "extensionName" : "VK_KHR_external_fence_capabilities",
+         "specVersion" : 1
+      },
+      {
+         "extensionName" : "VK_KHR_external_memory_capabilities",
+         "specVersion" : 1
+      },
+      {
+         "extensionName" : "VK_KHR_external_semaphore_capabilities",
+         "specVersion" : 1
+      },
+      {
+         "extensionName" : "VK_KHR_get_physical_device_properties2",
+         "specVersion" : 2
+      }
+   ],
+   "layers" : []
+}
+

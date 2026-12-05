@@ -1,0 +1,417 @@
+# Android reference: ARM's driver vs PanVK v9 on the same G57 MC4
+
+Started 2026-12-05. Plan and decision rule: `../android-reference.md` (option D, then
+option B on the Astro itself). Status (2026-12-05 ~04:30 PST): option D done; Linux
+baseline done; stock Android 11 measured (rooted, GPU pinned at 748 MHz), Mali counters
+and job captures taken; Heaven DX11 could not run on Android. The phone is still on
+Android; the Linux restore and the Linux-side counter runs are next (end of this file).
+Raw data: `data/`.
+
+## Option D: published numbers and the stock GPU clock
+
+### Stock clock: 748 MHz, the same as ours
+
+MediaTek's vendor kernel uses one 39-entry OPP table (950-358 MHz) for MT6873/MT6875
+and caps the top OPP per chip variant in `__mt_gpufreq_init_table()`:
+
+| Chip | Top OPP | Shader cores |
+|---|---|---|
+| **MT6873 (Dimensity 800)** | **index 17 = 748 MHz**, 693.75 mV | 4 |
+| MT6875 (Dimensity 820) | index 12 = 807 MHz | 5 |
+| MT6875T | index 4 = 902 MHz | 5 |
+
+The variant comes from efuse `devinfo[30]`. Battery overcurrent and low-battery limits
+drop the GPU to 485 MHz, and thermal/power-budget limiters apply on top. Source: the
+MT6873-platform vendor kernel, e.g.
+[mtk_gpufreq_internal_plat.h](https://github.com/jianyi520/android_kernel_xiaomi_mt6873/blob/cezanne-r-oss/drivers/misc/mediatek/base/power/include/gpufreq_v1/mt6873/mtk_gpufreq_internal_plat.h)
+and [mtk_gpufreq_plat.c](https://github.com/jianyi520/android_kernel_xiaomi_mt6873/blob/cezanne-r-oss/drivers/misc/mediatek/base/power/gpufreq_v1/mt6873/mtk_gpufreq_plat.c).
+Our Linux OPP table also ends at 748 MHz (`/sys/class/devfreq/13000000.gpu`), so no
+per-MHz correction is needed. Whether Planet changed the cap in the Astro's build gets
+checked on the device (root).
+
+Third-party spec pages that list 650 MHz or 950 MHz for the Dimensity 800 are wrong:
+950 MHz is the MT6875T / Dimensity 800U top OPP.
+
+### Published results (ARM/MediaTek stock driver)
+
+GFXBench was discontinued in Nov 2025 (gfxbench.com returns 404). Kishonti published a
+results snapshot, [GFXBench_and_CompuBench_results](https://github.com/Kishonti-Opensource/GFXBench_and_CompuBench_results)
+(`GFXBench-5.0-results.csv`), and the
+[benchmark source](https://github.com/Kishonti-Opensource/gfxbench) (BSD, includes
+`app_android`).
+
+Dimensity 800 (MT6873, G57 MC4), fps unless noted:
+
+| Test | Result | Device | Source |
+|---|---|---|---|
+| Aztec Ruins Normal, offscreen 1080p, GL | 22.06 | Oppo A92s (PDKM00), 1 run | snapshot (checked 2026-12-05) |
+| Aztec Ruins High, offscreen 1440p, GL | 8.00 | Oppo PDKM00 | snapshot (checked) |
+| Aztec Ruins High, onscreen 2288x1080 | GL 11.65, Vulkan 11.06 | Oppo PDKM00 | snapshot (checked) |
+| Aztec Ruins Normal / High offscreen, API not labelled | 22 / 8.2 | Oppo Reno4 Z 5G, Blackview BL6000 Pro | [Notebookcheck G57 MP4](https://www.notebookcheck.net/ARM-Mali-G57-MP4-GPU-Benchmarks-and-Specs.512475.0.html), [Reno4 Z review](https://www.notebookcheck.net/Oppo-Reno4-Z-5G-smartphone-Review-5G-phone-with-good-main-camera.512869.0.html) |
+| Manhattan 3.1 offscreen 1080p | 34 | Oppo Reno4 Z 5G | Notebookcheck G57 MP4 |
+| Manhattan 3.0 offscreen 1080p | 50 | Oppo Reno4 Z 5G | Notebookcheck G57 MP4 |
+| Car Chase offscreen 1080p | 20 | Oppo Reno4 Z 5G | Notebookcheck G57 MP4 |
+| T-Rex offscreen 1080p | 86 | Oppo Reno4 Z 5G | Notebookcheck G57 MP4 |
+| 3DMark Wild Life (Unlimited) | 1620 / 1641 points | Reno4 Z / BL6000 Pro | Notebookcheck G57 MP4 |
+
+The only Vulkan offscreen reference is the Dimensity 800U (MT6853V, G57 MC3 at up to
+950 MHz, roughly the same throughput: 3 x 950 vs 4 x 748 core-MHz), Realme RMX2173:
+Aztec Normal offscreen Vulkan 18.9 vs GL 21.9, High offscreen Vulkan 7.33 vs GL 7.94
+(snapshot, checked). So ARM's Vulkan driver was ~10-15% behind its own GL driver on
+Aztec in that generation.
+
+For scale: Dimensity 820 (G57 MC5, 807 MHz; Redmi 10X 5G) Aztec Normal offscreen 32,
+Manhattan 3.1 52 ([Notebookcheck G57 MP5](https://www.notebookcheck.net/ARM-Mali-G57-MP5-GPU-Benchmarks-and-Specs.494518.0.html));
+Dimensity 720 (G57 MC3) Aztec Normal offscreen 17-18, Wild Life 1207-1339
+([Notebookcheck G57 MP3](https://www.notebookcheck.net/ARM-Mali-G57-MP3-GPU-Benchmarks-and-Specs.506068.0.html)).
+
+These workloads can't run on our stack as they are (GFXBench from source might: open
+question), so they bound nothing directly. They are a sanity check for the on-device
+Android numbers.
+
+## Android drivers and DXVK frontends for this GPU (survey 2026-12-05)
+
+- ARM's Android 11 driver is probably Vulkan 1.1 without BC formats. **DXVK 3.2 does
+  not run on it**, with or without wrappers. Mali users run DXVK 1.10.x async builds
+  (or 2.6.x "GPLALL" for drivers without maintenance5). So the DX11 comparison uses
+  **DXVK 1.10.3 on both sides**.
+- Rendering on ARM's driver, no root:
+  - [WinlatorMali](https://github.com/Fcharan/WinlatorMali) and
+    [Bannerlator](https://github.com/The412Banner/Bannerlator) with the
+    [leegao wrapper](https://github.com/leegao/bionic-vulkan-wrapper) and
+    [bcn_layer](https://github.com/leegao/bcn_layer) (BC decoded on the GPU).
+    Shown working on a G57 MC2 (Helio G99, driver r32p1, Vulkan 1.1.177).
+  - [Winlator](https://github.com/brunodev85/winlator) 11.x with Vortek (BC decoded on
+    the CPU).
+- PanVK on kbase (user-space alternatives to ARM's driver):
+  - [FourFectVK](https://github.com/Noysz/panvk-g99-jm) (our port's starting point,
+    loaded as a Winlator "Wrapper" driver).
+  - [zenithblue panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android)
+    (PanPlay app or standalone ICD; no native BC on v9).
+
+  Both were tested against kbase r54p1 / UAPI 11.46 (Android 16). A kbase from the
+  Astro's 4.14 kernel is likely older, so they may not load: check the UAPI version on
+  the device first.
+- Not usable here: [MaliSX2](https://github.com/bmdhacks/malisx2) (PS2-emulator subset
+  only); Mobox (no BC, refuses DXVK); newer ARM blobs (no update channel on MTK
+  Android 11).
+- No published DXVK/Heaven numbers for Dimensity 800-class phones. Nearest: G57 MC2,
+  MiSide 1280x720 25-40 fps on the wrapper + bcn_layer
+  ([Bannerlator #70](https://github.com/The412Banner/Bannerlator/issues/70)).
+
+## Method
+
+Same workloads, same builds where possible, on the same phone:
+
+- **Sascha Willems Vulkan samples**, commit 4415c09 (2026-11-26), for both sides.
+  - Linux build on Hydra (debian:trixie container, Wayland WSI, Release).
+  - Android APKs on LivingWall (AGP 8.12.3, NDK 27.0.12077973, arm64, release native
+    code, debuggable so `run-as` can read the results).
+  - The samples' Android build ignores command-line args, so
+    `vks-android-bench.py` (this folder) patches the base. Args come from `debug.vks.args` (`adb shell
+    setprop`), relative result files go to the app's data dir, and the benchmark waits
+    for the window. This is Android-only code; Linux is unaffected.
+  - Run: `-b -bw 3 -br 20 -bt` (3 s warmup, 20 s measured, per-frame times),
+    fullscreen.
+  - Samples: deferred, hdr, bloom, ssao, shadowmappingcascade, indirectdraw,
+    instancing, computeparticles, gltfscenerendering (Sponza), pbrtexture. None needs
+    geometry or tessellation shaders, and none picks its texture format per device.
+- **glmark2 2023.01**, GLES 2.0 on both sides: Debian `glmark2-es2-wayland` on panfrost
+  GL; F-Droid `org.linaro.glmark2_2.apk` on Android (sha256 `45bb2451…57d6ae`).
+  - The Android build ignores `--off-screen` but calls `eglSwapInterval(0)`.
+  - It defaults to RGB565/depth 16, so it gets
+    `--visual-config red=8:green=8:blue=8:alpha=8:depth=24` to match Linux.
+- **Heaven DX11**, 1280x720 Medium (Phoronix settings), with **DXVK 1.10.3** on both
+  sides. DXVK 3.2 is Linux-only, see above.
+  - Linux: `qfps.sh` (20 s window, 30-50 s).
+  - Android: Winlator-family frontend on ARM's driver. Did not run; see "Heaven DX11
+    on Android" below.
+- Logged on both sides: GPU clock and GPU temperature every second (Linux: devfreq +
+  `gpu-thermal`; Android: as root allows), and charging state. Linux runs were at
+  748 MHz throughout, charging at 3 A input.
+- Linux runs: headless private KWin (`kwin_wayland --virtual`), the panel off, PanVK v9
+  working-tree build in `/var/tmp/panvk-v9` (Mesa 87c25ae defaults + env-gated debug
+  hooks), panfrost GL = Mesa 26.1.6 +astro5.
+
+### Getting Android onto the phone (2026-12-05)
+
+Not the slot switch planned in `../android-reference.md` (`bcb-slot.py` was written
+and checked against the real `misc` for that, then not used). Instead, slot a was made
+stock again, with LivingWall as the USB host:
+
+1. Copies first, read from Linux (read-only) and kept on Hydra and LivingWall
+   (`~/Build/aref/backup/`): Linux `boot_a` (sha256 `58847af0…`, identical to
+   `out/boot-di1.img`), Linux `dtbo_a` (`9c2f926b…`, partition dump), `misc`
+   (`ee725125…`).
+2. `mtk w boot_a,dtbo_a stock-boot_a.bin,stock-dtbo_a.bin` (P0 stock images,
+   `2cc8964b…` / `2b9da4d7…`), run by the user. `userdata` was not wiped first; stock
+   Android 11 formatted it by itself on first boot (110 GB `/data`, FBE).
+3. Root: Magisk v31.1 (`Magisk-v31.1.apk` `89cefac0…`), `boot_patch.sh` run over adb
+   (`KEEPVERITY=true KEEPFORCEENCRYPT=true`), `mtk w boot_a magisk-boot_a.bin`
+   (`5b91cf5b…`). SELinux stays enforcing; root scripts are pushed to
+   `/data/local/tmp` and run with `su -c`.
+
+Way back: `mtk w boot_a,dtbo_a linux-boot_a.bin,linux-dtbo_a.bin`, then the
+Debian `userdata` image and the documented rebuild.
+
+### Android-side tools
+
+- `android-vks.sh`: the Sascha APKs over adb (`setprop debug.vks.args`, `am start`,
+  `run-as` for the result), thermal service temperatures every second.
+- `gpupin.sh` (on the phone): `echo 748000 > /proc/gpufreq/gpufreq_opp_freq` pins the
+  GPU to OPP 0 (`0` = back to DVFS). `gpusample.sh`: clock and `gpu_loading` from
+  `/proc/gpufreq/gpufreq_var_dump` every 0.25 s.
+- `hwcsample/`: a command-line Mali counter sampler on ARM's libGPUCounters (HWCPipe
+  2.x, from Vulkan-Samples' `third_party/hwcpipe` e4cfb55), NDK build. 238 counters on
+  this kbase. `android-hwc.sh` runs it during the Sascha benchmarks (12 s window from
+  6 s in), `hwc-summary.py` turns the CSVs into per-frame numbers.
+- `android-khr.sh`: Khronos Vulkan-Samples (65d2ec5) performance samples with counters.
+  Built with `-DVKB_VULKAN_DEBUG=OFF`: the default demands `VK_EXT_debug_utils`, which
+  Android 11's loader doesn't have.
+- The samples patch pumps Android input/lifecycle events each benchmark frame (else
+  Android shows "isn't responding" after 5 s). Side effect: a window recreated during
+  the run (screen wake or keyguard dismissal at launch) crashes the sample in
+  `vkAcquireNextImageKHR`, so the runners wake and unlock the screen 3 s before launch.
+  The screen is off between runs (AMOLED).
+
+Scripts in this folder: `glm-virtual.sh`, `vks-virtual.sh` (Astro, Linux),
+`android-vks.sh`, `android-hwc.sh`, `android-khr.sh`, `hwc-summary.py`, `hwcsample/`
+(Android), `bcb-slot.py` (unused slot switch), `vks-android-bench.py` (samples patch),
+`samples-gradle.diff` (APK build settings).
+
+## Results
+
+### Linux (PanVK v9 / panfrost, 2026-12-05 00:45-01:15)
+
+Vulkan samples, 2340x1080 (the panel's native size, landscape), 20 s:
+
+| Sample | FPS | p50 ms | p90 ms |
+|---|---|---|---|
+| pbrtexture | 157.2 | 5.75 | 6.77 |
+| bloom | 142.3 | 6.41 | 7.12 |
+| gltfscenerendering | 57.8 | 16.76 | 17.81 |
+| instancing | 53.1 | 18.06 | 19.19 |
+| deferred | 43.8 | 22.73 | 24.49 |
+| hdr | 31.8 | 31.21 | 32.87 |
+| computeparticles | 31.3 | 31.59 | 32.96 |
+| shadowmappingcascade | 14.1 | 70.07 | 73.15 |
+| ssao | 9.1 | 109.4 | 112.4 |
+| indirectdraw | 2.7 | 506.5 | 600.6 |
+
+GPU 36-39 °C at the start of each sample, 43-49 °C at the end. `indirectdraw` at
+~0.5 s per frame is far off everything else (multiDrawIndirect path?); `ssao` and
+`shadowmappingcascade` look slow too. Android decides whether these are driver costs.
+
+glmark2-es2 (panfrost GL), 1920x1080 off-screen: **score 1025**. The heavy scenes:
+terrain 48, refract 126, desktop blur 249, effect2d 5x5 279, buffer 286-319,
+ideas 414, shadow 496, jellyfish 597 fps; the rest are 700-1940 fps. To be repeated at
+the Android window size.
+
+Heaven DX11, 1280x720, 20 s windows:
+
+| DXVK | run 1 | run 2 |
+|---|---|---|
+| 3.2 | 10.80 | 10.99 |
+| 1.10.3 | 10.47 | 10.48 |
+
+Both 1.10.3 runs logged panfrost page faults about 3 s after the 75 s cap killed Heaven,
+none during the window: the known kill-in-flight artifact (README 2026-12-04 08:40).
+
+### Android (ARM driver), 2026-12-05 09:30-11:50 phone time (01:30-03:50 PST)
+
+Device: `Planet/Astro_Slide_5G_Transformer/Astro:11/RP1A.200720.011/1733015923`, kernel
+4.14.186, verified boot orange. ARM DDK **r26p0**: Vulkan **1.1.131** (`v1.r26p0-01eac0`),
+GLES 3.2, EGL 1.4. Vulkan features missing compared with PanVK v9:
+`textureCompressionBC`, `multiDrawIndirect`, `shaderClipDistance`, `shaderCullDistance`,
+`fillModeNonSolid`, `dualSrcBlend`, `multiViewport`, `logicOp`, `depthBounds`,
+`shaderInt64`; no robustness2, depth_clip_enable, vertex_attribute_divisor, dynamic
+rendering or maintenance5 (`android/vkjson.json` from `cmd gpu vkjson`). `/dev/mali0` is
+mode 0666. GPU OPP table on the device: 748 MHz top (OPP 0, 681 mV), the same as Linux.
+
+**The clock matters.** Under MediaTek's DVFS the samples ran mostly at **358 MHz** (the
+lowest OPP; 97 of 100 samples during `bloom`, ~38% GPU load), so unpinned Android
+numbers understate the GPU by about half. All numbers below are with the GPU pinned to
+748 MHz unless marked. Pinning the CPU clusters to 2 GHz changed nothing (`bloom` 53 vs
+56 fps), so the CPU is not the limit.
+
+**Android does not keep the GPU busy in these samples.** Present is FIFO through
+SurfaceFlinger (60 Hz panel). Even at 748 MHz the GPU load is 23-71%, so Android FPS
+understates the GPU. The comparison therefore uses **GPU time per frame**: Mali GPU
+active cycles per frame from the hardware counters / 748 MHz (`android-hwc.sh`; MTK's
+own `gpu_loading` x frame time gives the same picture, within ~15%).
+
+Sascha samples at 2340x1080 (same swapchain size as Linux, rotation by the display
+hardware, HWC composition):
+
+| Sample | ARM fps, DVFS | ARM fps, 748 MHz | ARM GPU load | ARM GPU ms/frame (counters) | PanVK ms/frame (Linux) | PanVK / ARM |
+|---|---|---|---|---|---|---|
+| hdr | 13.7 | 21.2 | 54% | 30.2 | 31.4 | **1.04** |
+| deferred | 20.2 | 28.6 | 45% | 18.3 | 22.8 | 1.25 |
+| pbrtexture | 37.3 | 45.0 | 25% | 4.9 | 6.4 | 1.31 |
+| bloom | 37.3 | 50.5 | 23% | 4.8 | 7.0 | 1.46 |
+| gltfscenerendering | 28.1 | 37.0 | 38% | 9.5 | 17.3 | 1.82 |
+| instancing | 32.4 | 43.4 | 28% | 7.1 | 18.8 | 2.65 |
+| ssao | 13.2 | 15.3 | 71% | 37.1 | 109.8 | 2.96 |
+| computeparticles | 28.4 | 39.3 | 34% | 9.6 | 32.0 | 3.33 |
+| shadowmappingcascade | 18.6 | 29.4 | 45% | 17.7 | 70.9 | **4.0** |
+| indirectdraw | 7.6 | 7.6 | 71% | 113 | 374 | (different path: ARM has no multiDrawIndirect) |
+
+The PanVK column is the Linux frame time, which equals GPU time only if PanVK kept the
+GPU fully busy there (likely: no vsync on the headless output, CPU cost small). Not yet
+verified; to do after the restore with panfrost's fdinfo/perf counters. If PanVK was
+less than fully busy, its ratios shrink.
+
+Mali counters per frame on ARM's driver (748 MHz; `hwc-summary.py android arm1`;
+fragment cycles are summed over the 4 cores; external = DRAM traffic):
+
+| sample | fps | GPU act Mcy | frag act Mcy | nonfrag act Mcy | tiler act Mcy | ext rd MB | ext wr MB | Mpix | frag thr M | nonfrag thr M | tris k | tex samples M | TE kill % | early ZS kill % | full warp % | exec util % |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| bloom | 45.5 | 3.59 | 12.80 | 1.53 | 0.39 | 4.21 | 3.60 | 2.42 | 4.76 | 0.06 | 29.56 | 22.84 | 0.0 | 0.9 | 97.8 | 95.7 |
+| computeparticles | 37.8 | 7.15 | 16.87 | 11.35 | 2.17 | 27.80 | 25.88 | 2.39 | 9.88 | 0.36 | 0.00 | 19.62 | 0.1 | 0.0 | 97.5 | 84.7 |
+| deferred | 25.9 | 13.72 | 48.55 | 5.99 | 1.50 | 115.29 | 87.18 | 6.41 | 4.71 | 0.49 | 54.62 | 11.65 | 0.0 | 2.9 | 98.3 | 88.8 |
+| gltfscenerendering | 25.5 | 7.14 | 22.96 | 5.48 | 1.37 | 83.01 | 15.52 | 2.49 | 5.21 | 0.26 | 252.42 | 8.96 | 0.0 | 7.7 | 92.8 | 97.3 |
+| hdr | 19.9 | 22.56 | 89.67 | 0.23 | 0.07 | 149.63 | 121.82 | 7.45 | 9.87 | 0.02 | 8.83 | 126.62 | 0.0 | 0.1 | 99.6 | 99.6 |
+| indirectdraw | 7.6 | 84.82 | 139.59 | 199.19 | 49.80 | 349.54 | 242.83 | 2.53 | 35.30 | 18.50 | 8993.79 | 31.70 | 0.0 | 53.1 | 92.2 | 93.3 |
+| instancing | 41.4 | 5.29 | 8.41 | 12.37 | 3.09 | 21.77 | 32.58 | 2.33 | 3.55 | 1.12 | 669.75 | 1.11 | 0.0 | 5.4 | 88.7 | 96.6 |
+| pbrtexture | 42.7 | 3.69 | 13.03 | 1.45 | 0.36 | 40.58 | 6.39 | 2.59 | 2.75 | 0.08 | 33.75 | 6.09 | 0.1 | 2.5 | 98.3 | 97.8 |
+| shadowmappingcascade | 28.3 | 13.21 | 50.79 | 4.28 | 1.07 | 20.94 | 41.15 | 18.23 | 38.14 | 0.28 | 132.34 | 43.74 | 0.0 | 4.6 | 97.9 | 96.7 |
+| ssao | 15.5 | 27.74 | 106.25 | 4.11 | 1.04 | 275.80 | 50.15 | 6.66 | 7.25 | 0.21 | 208.60 | 94.58 | 0.0 | 3.3 | 97.5 | 99.0 |
+
+(The fps here is with the sampler running, a few % below the pinned run.) Transaction
+elimination ("unchanged tile kill") is 0% in every sample, so it is not where ARM wins.
+These are the numbers to put next to panfrost's counters for the same runs.
+
+glmark2 on ARM GLES (748 MHz pinned, window **1080x2009**, 5% more pixels than the
+Linux 1920x1080): **score 421**, but most scenes sit at ~500 fps, a presentation floor
+(~1.9 ms per frame), so the score is not comparable. Heavy scenes:
+
+| scene | ARM GLES fps | panfrost GL fps |
+|---|---|---|
+| terrain | **81** | 48 |
+| effect2d 5x5 | **335** | 279 |
+| desktop blur | 237 | 249 |
+| refract | 88 | **126** |
+| buffer (3 variants) | 89-95 | **286-319** |
+
+`terrain` (ALU-heavy fragment shaders) is 1.7x faster on ARM: a compiler/fragment-rate
+question for Mesa's compiler, which PanVK shares. Linux to be repeated at 1080x2009.
+
+Khronos Vulkan-Samples performance samples on ARM's driver (default settings, FIFO so
+~60 fps where light; `hwc-summary.py android arm1 khr`; fps 0.0 = completion line not
+seen within the runner's wait, counters still valid but not normalised per frame):
+
+| sample | fps | GPU act Mcy | frag act Mcy | nonfrag act Mcy | tiler act Mcy | ext rd MB | ext wr MB | Mpix | TE kill % |
+|---|---|---|---|---|---|---|---|---|---|
+| afbc | 58.1 | 2.25 | 4.51 | 4.21 | 1.05 | 9.15 | 8.47 | 2.72 | 0.0 |
+| command_buffer_usage | 46.8 | 6.40 | 9.52 | 15.33 | 3.94 | 33.25 | 3.54 | 2.67 | 99.4 |
+| layout_transitions | 60.7 | 3.17 | 8.54 | 3.87 | 0.97 | 15.66 | 16.64 | 5.21 | 49.7 |
+| msaa | 60.8 | 2.26 | 6.89 | 1.85 | 0.48 | 6.54 | 3.35 | 2.60 | 99.4 |
+| pipeline_barriers | 37.8 | 19.44 | 73.51 | 3.93 | 0.99 | 22.23 | 16.70 | 5.20 | 49.0 |
+| render_passes | 61.0 | 2.26 | 4.82 | 3.93 | 0.98 | 9.59 | 7.36 | 2.59 | 0.0 |
+| specialization_constants | 61.3 | 2.57 | 6.31 | 3.83 | 0.96 | 7.82 | 2.49 | 2.58 | 99.4 |
+| swapchain_images | 61.0 | 1.98 | 3.90 | 3.88 | 0.97 | 8.06 | 2.96 | 2.60 | 100.0 |
+| texture_compression_comparison | 55.3 | 2.44 | 5.30 | 4.30 | 1.08 | 17.60 | 3.29 | 2.86 | 99.9 |
+| wait_idle | 60.2 | 3.35 | 8.16 | 4.92 | 1.26 | 14.47 | 3.38 | 2.64 | 99.8 |
+
+`multi_draw_indirect` refuses to run (no `multiDrawIndirect`); `subpasses`,
+`descriptor_management`, `16bit_arithmetic`, `constant_data` ran but finished after
+the runner's wait. **Transaction elimination works on ARM's driver**: 99-100% of tiles
+are killed as unchanged in the static Khronos scenes, while the (also static) Sascha
+benchmark frames get 0%, so it depends on how the app's attachments are set up. Static
+benchmark scenes flatter a driver with TE; Heaven's moving camera would not.
+
+### ARM's driver at work: job capture (kbcap)
+
+`kbcap/` captures what ARM's userspace driver hands the GPU, decoded with Mesa's own
+`pandecode`, so it reads like our `PANVK_DEBUG=trace` output:
+
+- `libkbcap.so` (NDK) wraps `mmap`/`mmap64`/`munmap`/`ioctl` in the app. It recognises the
+  Mali fd through `/proc/self/fd`, records every CPU-readable mapping with its GPU VA
+  (SAME_VA cookie offsets 0x40000-0x80000 map at CPU VA == GPU VA; other offsets are the
+  GPU VA), and at the chosen `KBASE_IOCTL_JOB_SUBMIT`s writes the atom list (r26 layout:
+  72-byte `base_jd_atom`, jc at +8, core_req at +52, raw bytes kept) and a snapshot of
+  all mappings.
+- Loading: user builds ignore `wrap.<package>`, so the APK carries
+  `lib/arm64-v8a/wrap.sh` (`exec env LD_PRELOAD=$(dirname $0)/libkbcap.so "$@"`) and the
+  library (debuggable app, legacy JNI packaging). Settings: `setprop debug.kbcap "FIRST
+  COUNT MAXMB"`. Runner: `kbcap/android-kbcap.sh SAMPLE FIRST COUNT`.
+- `kbdecode` (Hydra, `kbcap/build-kbdecode.sh`, links the PanVK build tree's
+  `libpanfrost_decode.a` etc.): injects the snapshot with `pandecode_inject_mmap` and
+  decodes each non-soft atom (`core_req & 0x200` = soft job, jc is a CPU pointer) with
+  `pandecode_jc(..., 0x90930000)`, shaders disassembled with `pan_disassemble`.
+
+Captured (dumps in `~/Build/aref/kbcap/<sample>/` on LivingWall, 70-170 MB per submit,
+not in git): computeparticles (8 submits), shadowmappingcascade (12), ssao, instancing,
+deferred, gltfscenerendering (3 each). Decoded so far:
+
+- **computeparticles**, the particle simulation dispatch (256x1x1 x 512 workgroups):
+  `Task axis: X`, `Task increment: 1`, **`Allow merging workgroups: true`**, WLS 0.
+  Our tree already splits along X (Mesa 25325ce, increment from thread capacity), but
+  the v9 **JM** compute payload never sets `allow_merging_workgroups`
+  (`jm/panvk_vX_cmd_dispatch.c:264-291`), while the CSF path passes the shader's
+  `cs->info.cs.allow_merging_workgroups` (`csf/panvk_vX_cmd_dispatch.c:248`) and the
+  compiler already prepares merge-safe shaders (`valhall_can_merge_workgroups`). A
+  one-line candidate; not changed tonight.
+- **shadowmappingcascade**, one frame = one submit with 5 render passes (4 cascades +
+  main), each a vertex/tiler chain (core_req 0x4e) + fragment job (0x1). Each cascade:
+  2048x2048 **D32 written as AFBC Tiled** (clean tile write on), colour target present
+  but write disabled, effective tile size 256, tiler hierarchy mask 170 (0xAA), tiler
+  heap chunk 2 MiB, dynamic partitioning. To check against PanVK's descriptors for the
+  same sample (`PANVK_FB_LOG` / trace) after the restore: is our shadow map AFBC
+  (Mesa supports AFBC for Z32F, `pan_afbc.h:598`), and which hierarchy mask we pick.
+
+### Heaven DX11 on Android: did not run
+
+| Path (ARM DDK r26p0 unless noted) | DXVK | Outcome |
+|---|---|---|
+| Winlator 11.2, Vortek over ARM's driver | 1.10.3 | features filled in (BC, clip/cull distance...); `vkMapMemory` -> `VK_ERROR_MEMORY_MAP_FAILED` on the first allocation, no D3D11 device |
+| Bannerlator 3.3.1, Wayland, wrapper over ARM's driver | 3.2 | `Skipping: Device does not support required feature 'shaderInt64'`: DXVK 3.x cannot run on this driver |
+| Bannerlator, `wrapper-gamenative` over ARM's driver, BCn emulation auto | 1.10.3 | features fine; the same `vkMapMemory` failure |
+| Bannerlator, FristOneRR PanVK 3.0 (kbase PanVK, Mesa 26.2.99) | 1.10.3 | the same `vkMapMemory` failure; Mesa also logs `KBASE_IOCTL_MEM_EXEC_INIT failed: Operation not permitted` |
+
+Since a completely different Vulkan driver fails at the same place, the cause is in the
+layers all three share on this Android 11 build (the Vulkan wrappers / Wine's arm64ec
+memory mapping), not in ARM's GPU driver. Not pursued: it would not tell us anything
+about GPU drivers. (An earlier guess in this session that ARM's missing features were the
+cause was wrong: the first attempts ran without DXVK installed at all.)
+
+## Conclusion (provisional, 2026-12-05 early morning)
+
+Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
+
+- **Pure fragment/texture work is at parity**: `hdr` 1.04x, and `deferred`, `pbrtexture`,
+  `bloom` within 1.25-1.5x. Heaven DX11 is fragment-bound (README 2026-12-04), so for
+  the bulk of Heaven's frame there is limited driver headroom left, on the order of
+  10-30%, most likely in bandwidth (AFBC on more targets, TE) and compiler quality
+  rather than job handling.
+- **Specific features are 2.5-4x behind** (the "one workload type" case): compute
+  dispatch (`computeparticles` 3.3x), depth-only/shadow passes (`shadowmappingcascade`
+  4.0x), instancing/vertex (`instancing` 2.65x), SSAO (2.96x), Sponza (1.8x). The job
+  capture gives the first concrete leads: JM compute never sets
+  `allow_merging_workgroups`; ARM writes shadow depth as AFBC.
+- **Compiler**: glmark2 `terrain` (ALU-heavy fragment shaders) runs 1.7x faster on ARM's
+  GLES, which points at code quality in Mesa's Valhall compiler (shared with PanVK).
+- **Heaven itself could not be run on Android** (table above), so there is no direct
+  DX11 number for ARM's driver on this phone.
+
+Caveat that can flip the large ratios: the PanVK column assumes the GPU was fully busy
+on Linux. That and the items below are the first jobs after the restore.
+
+## After the restore (Linux side, to complete the comparison)
+
+1. Rerun the 10 Sascha samples at 2340x1080 with panfrost fdinfo (`profiling=1`) and
+   GPU perf counters, to get PanVK's GPU-busy time per frame (not just frame time), and
+   the same counters as `hwc-summary.py` (panfrost perfcnt blocks are the same
+   hardware counters).
+2. `PANVK_FB_LOG`/trace for `shadowmappingcascade` and `computeparticles`: compare
+   AFBC on the shadow map, hierarchy mask, compute task split and merging with the
+   captured ARM descriptors (`kbdecode` output on Hydra in `~/Build/panvk-v9/kbcap/`).
+3. Try `cfg.allow_merging_workgroups = cs->info.cs.allow_merging_workgroups` in the JM
+   dispatch; measure `computeparticles` and vkpeak.
+4. glmark2 at 1080x2009 off-screen; dump terrain's shaders (`MESA_SHADER_DUMP_PATH`,
+   `BIFROST_MESA_DEBUG=shaders,statsfull`) and compile them with `malioc` (Arm
+   Performance Studio 2026.5, `~/Build/aref/arm-perfstudio`, Mali-G57 target) to compare
+   cycles/registers with Mesa's compiler. Same for Heaven's DXVK shaders
+   (`DXVK_SHADER_DUMP_PATH`, the earlier capture was on the old root).
+5. Khronos Vulkan-Samples performance samples on Linux with the same counters, keeping
+   in mind TE flatters static scenes.

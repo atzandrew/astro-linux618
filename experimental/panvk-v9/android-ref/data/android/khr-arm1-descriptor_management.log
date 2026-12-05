@@ -1,0 +1,3 @@
+12-05 11:52:32.904 12868 12898 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:52:32.904 12868 12898 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:52:34.168 12868 12898 I VulkanSamples: [info] Starting Benchmark for descriptor_management

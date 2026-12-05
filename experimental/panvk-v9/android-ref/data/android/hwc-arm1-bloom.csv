@@ -1,0 +1,239 @@
+name,unit,sum,mean,samples
+"Average cycles per pixel",cycles,89.2,1.4870,60
+"Pixels",pixels,1320018944.0,22000315.7333,60
+"Tile unit write bytes",bytes,1465693696.0,24428228.2667,60
+"Load/store unit bytes written to L2 per access cycle",bytes,2075.1,34.5850,60
+"Load/store unit write bytes",bytes,615307584.0,10255126.4000,60
+"Load/store unit write beats to L2 memory system",beats,38456724.0,640945.4000,60
+"Texture unit bytes read from external memory per texture cycle",bytes,1.6,0.0259,60
+"Texture unit read bytes from external memory",bytes,80784192.0,1346403.2000,60
+"Texture unit bytes read from L2 per texture cycle",bytes,5.9,0.0978,60
+"Texture unit read bytes from L2 cache",bytes,305017152.0,5083619.2000,60
+"Load/store unit bytes read from external memory per access cycle",bytes,1618.0,26.9660,60
+"Load/store unit read bytes from external memory",bytes,1680923840.0,28015397.3333,60
+"Load/store unit bytes read from L2 per access cycle",bytes,2088.5,34.8088,60
+"Load/store unit read bytes from L2 cache",bytes,2169836480.0,36163941.3333,60
+"Front-end unit read bytes from external memory",bytes,212976112.0,3549601.8667,60
+"Front-end unit read bytes from L2 cache",bytes,592658736.0,9877645.6000,60
+"Varying unit utilization",percent,914.0,15.2331,60
+"Varying unit issue cycles",cycles,1145269239.0,19087820.6500,60
+"16-bit interpolation active cycles",cycles,0.0,0.0000,60
+"32-bit interpolation active cycles",cycles,1145269239.0,19087820.6500,60
+"Load/store unit utilization",percent,63.9,1.0658,60
+"Load/store unit issue cycles",cycles,80126867.0,1335447.7833,60
+"Load/store unit write issues",cycles,17791514.0,296525.2333,60
+"Load/store unit read issues",cycles,62335353.0,1038922.5500,60
+"Texture full speed filtering percentage",percent,6000.0,100.0000,60
+"Texture output bus utilization",percent,4977.9,82.9658,60
+"Texture input bus utilization",percent,2489.0,41.4829,60
+"Texture unit issue cycles",cycles,3118551203.0,51975853.3833,60
+"Texture quads",quads,3118551205.0,51975853.4167,60
+"Texture unit utilization",percent,2489.0,41.4829,60
+"Texture filtering cycles per instruction",cycles,15.0,0.2500,60
+"Texture samples",requests,12474204820.0,207903413.6667,60
+"Arithmetic unit utilization",percent,1521.1,25.3510,60
+"Shader blend percentage",percent,0.0,0.0000,60
+"Warp divergence percentage",percent,0.1,0.0013,60
+"Arithmetic instruction issue cycles",instructions,2624236720.0,43737278.6667,60
+"SFU pipe utilization",percent,638.3,10.6388,60
+"CVT pipe utilization",percent,413.7,6.8950,60
+"FMA pipe utilization",percent,1521.1,25.3510,60
+"Full warp percentage",percent,5870.5,97.8423,60
+"All registers warp percentage",percent,2900.9,48.3490,60
+"Fragment threads",threads,2600932768.0,43348879.4667,60
+"Non-fragment threads",threads,30315584.0,505259.7333,60
+"Execution core utilization",percent,5744.8,95.7472,60
+"Unchanged tile kill percentage",percent,0.0,0.0000,60
+"Fragments per pixel",threads,118.2,1.9703,60
+"Partial coverage percentage",percent,256.9,4.2821,60
+"Fragment FPK buffer utilization",percent,5874.9,97.9153,60
+"Tiler utilization",percent,653.1,10.8854,60
+"Output external outstanding writes 75-100%",transactions,12933326.0,215555.4333,60
+"Output external outstanding reads 75-100%",transactions,9550003.0,159166.7167,60
+"Output external read latency 384+ cycles",beats,49055947.0,817599.1167,60
+"Output external write stall percentage",percent,0.0,0.0000,60
+"Output external read stall percentage",percent,0.0,0.0000,60
+"Output external write bytes",bytes,1965144160.0,32752402.6667,60
+"Output external read bytes",bytes,2298664352.0,38311072.5333,60
+"L2 cache write miss percentage",percent,2146.0,35.7670,60
+"L2 cache read miss percentage",percent,2002.6,33.3769,60
+"Non-fragment queue utilization",percent,769.3,12.8217,60
+"Fragment queue utilization",percent,5559.7,92.6615,60
+"Interrupt pending utilization",percent,432.3,7.2043,60
+"Tiler varying shading stall cycles",cycles,7406900.0,123448.3333,60
+"Tiler varying shading requests",requests,2629313.0,43821.8833,60
+"Varying cache misses",requests,832646.0,13877.4333,60
+"Varying cache hits",requests,2960836.0,49347.2667,60
+"Position cache miss requests",requests,4954251.0,82570.8500,60
+"Position cache hit requests",requests,43489587.0,724826.4500,60
+"Tiler position FIFO full cycles",cycles,7169103.0,119485.0500,60
+"Tiler position shading stall cycles",cycles,14283140.0,238052.3333,60
+"Tiler position shading requests",requests,4954251.0,82570.8500,60
+"Output internal read beats",beats,46669210.0,777820.1667,60
+"Sample test culled primitives",primitives,2903981.0,48399.6833,60
+"Z plane culled primitives",primitives,110062.0,1834.3667,60
+"Facing or XY plane test culled primitives",primitives,8075921.0,134598.6833,60
+"Visible primitives",primitives,5057982.0,84299.7000,60
+"Visible back-facing primitives",primitives,2922.0,48.7000,60
+"Point primitives",primitives,0.0,0.0000,60
+"Triangle primitives",primitives,16147946.0,269132.4333,60
+"Tiler active cycles",cycles,213491714.0,3558195.2333,60
+"Load/store unit write-back write beats",beats,38456724.0,640945.4000,60
+"Tile unit write beats to L2 memory system",beats,91605856.0,1526764.2667,60
+"Load/store unit other write beats",beats,0.0,0.0000,60
+"Miscellaneous read beats from L2 cache",beats,18561226.0,309353.7667,60
+"Texture unit read beats from external memory",beats,5049012.0,84150.2000,60
+"Texture unit read beats from L2 cache",beats,19063572.0,317726.2000,60
+"Load/store unit read beats from external memory",beats,105057740.0,1750962.3333,60
+"Load/store unit read beats from L2 cache",beats,135614780.0,2260246.3333,60
+"Fragment front-end read beats from external memory",beats,13311007.0,221850.1167,60
+"Fragment front-end read beats from L2 cache",beats,37041171.0,617352.8500,60
+"Attribute instructions",instructions,39120654.0,652010.9000,60
+"16-bit interpolation slots",issues,0.0,0.0000,60
+"32-bit interpolation slots",issues,1145269239.0,19087820.6500,60
+"Varying unit instructions",requests,730466680.0,12174444.6667,60
+"Load/store unit atomic issues",cycles,0.0,0.0000,60
+"Load/store unit partial write issues",cycles,12837263.0,213954.3833,60
+"Load/store unit full write issues",cycles,4954251.0,82570.8500,60
+"Load/store unit partial read issues",cycles,62335353.0,1038922.5500,60
+"Load/store unit full read issues",cycles,0.0,0.0000,60
+"Late ZS killed thread percentage",percent,0.0,0.0000,60
+"Texture message write beats",beats,6237102409.0,103951706.8167,60
+"Late ZS tested thread percentage",percent,0.0,0.0000,60
+"Texture messages",issues,3118551205.0,51975853.4167,60
+"Early ZS killed quad percentage",percent,51.9,0.8658,60
+"Texture filtering cycles using full trilinear",cycles,0.0,0.0000,60
+"Early ZS tested quad percentage",percent,3289.7,54.8282,60
+"Texture filtering cycles using full bilinear",cycles,3118551207.0,51975853.4500,60
+"Texture filtering cycles",cycles,3118551203.0,51975853.3833,60
+"Texture filtering stall cycles",cycles,96733081.0,1612218.0167,60
+"Average cycles per fragment thread",cycles,161.3,2.6886,60
+"Texture fetch stall cycles",cycles,3007.0,50.1167,60
+"Fragment utilization",percent,5343.6,89.0605,60
+"Texture descriptor stall cycles",cycles,1123185.0,18719.7500,60
+"Average cycles per non-fragment thread",cycles,1650.1,27.5010,60
+"Texture message read beats",beats,3118551140.0,51975852.3333,60
+"Non-fragment utilization",percent,637.1,10.6182,60
+"Blend shader instructions",instructions,0.0,0.0000,60
+"Execution engine starvation cycles",cycles,10703518075.0,178391967.9167,60
+"Z plane test cull percentage",percent,81.8,1.3635,60
+"Instruction cache misses",requests,0.0,0.0000,60
+"Diverged instructions",instructions,35120.0,585.3333,60
+"Facing or XY plane test cull percentage",percent,3000.7,50.0121,60
+"Arithmetic SFU pipe instructions",instructions,199951469.0,3332524.4833,60
+"Culled primitives",primitives,11089964.0,184832.7333,60
+"Arithmetic CVT pipe instructions",instructions,518365567.0,8639426.1167,60
+"Visible primitive percentage",percent,1879.4,31.3228,60
+"Arithmetic FMA pipe instructions",instructions,1905919684.0,31765328.0667,60
+"Execution core active cycles",cycles,7517169615.0,125286160.2500,60
+"Non-fragment warps",warps,1894724.0,31578.7333,60
+"Non-fragment core tasks",tasks,7048833.0,117480.5500,60
+"Non-fragment active cycles",cycles,833023152.0,13883719.2000,60
+"Visible front-facing primitives",primitives,5055060.0,84251.0000,60
+"Full warps",warps,160903795.0,2681729.9167,60
+"Occluding quads",quads,357763428.0,5962723.8000,60
+"Killed unchanged tiles",tiles,0.0,0.0000,60
+"Line primitives",primitives,0.0,0.0000,60
+"Warps using more than 32 registers",warps,79510411.0,1325173.5167,60
+"Tiles",tiles,5151949.0,85865.8167,60
+"Late ZS killed quads",quads,0.0,0.0000,60
+"Late ZS tested quads",quads,0.0,0.0000,60
+"Early ZS killed quads",quads,5883447.0,98057.4500,60
+"Early ZS updated quads",quads,366579951.0,6109665.8500,60
+"Total input primitives",primitives,16147946.0,269132.4333,60
+"Partial rasterized fine quads",quads,29098250.0,484970.8333,60
+"Early ZS tested quads",quads,372464859.0,6207747.6500,60
+"Fragment warps",warps,162558298.0,2709304.9667,60
+"Forward pixel kill buffer active cycles",cycles,6846912932.0,114115215.5333,60
+"Rasterized fine quads",quads,679312436.0,11321873.9333,60
+"Rasterized primitives",primitives,21533623.0,358893.7167,60
+"Fragment primitives loaded",primitives,31961710.0,532695.1667,60
+"Fragment active cycles",cycles,6992520894.0,116542014.9000,60
+"Output external write stall cycles",cycles,168696040.0,2811600.6667,60
+"Early ZS updated quad percentage",percent,3237.7,53.9622,60
+"Output external write beats",beats,122821510.0,2047025.1667,60
+"FPK killed quad percentage",percent,204.8,3.4130,60
+"Output external read stall cycles",cycles,0.0,0.0000,60
+"FPK killed quads",quads,23195797.0,386596.6167,60
+"Output external read beats",beats,143666522.0,2394442.0333,60
+"Output external ReadUnique transactions",transactions,0.0,0.0000,60
+"Output external ReadNoSnoop transactions",transactions,35916628.0,598610.4667,60
+"Output external read transactions",transactions,35916628.0,598610.4667,60
+"Input external snoop lookup requests",requests,0.0,0.0000,60
+"Input external snoop stall cycles",cycles,0.0,0.0000,60
+"Write lookup requests",requests,90086978.0,1501449.6333,60
+"Input external snoop transactions",transactions,0.0,0.0000,60
+"Read lookup requests",requests,107607810.0,1793463.5000,60
+"Output external outstanding writes 50-75%",transactions,645655.0,10760.9167,60
+"Any lookup requests",requests,429253540.0,7154225.6667,60
+"Output internal write requests",requests,58641455.0,977357.5833,60
+"Output internal read stall cycles",cycles,8870219.0,147836.9833,60
+"Output internal read requests",requests,81768567.0,1362809.4500,60
+"Input internal snoop stall cycles",cycles,67233.0,1120.5500,60
+"Input internal snoop requests",requests,10166860.0,169447.6667,60
+"Input internal write stall cycles",cycles,9785919.0,163098.6500,60
+"Input internal write requests",requests,49027279.0,817121.3167,60
+"Input internal read stall cycles",cycles,13236639.0,220610.6500,60
+"Input internal read requests",requests,109867623.0,1831127.0500,60
+"MMU stage 2 L2 lookup TLB hits",requests,0.0,0.0000,60
+"MMU stage 2 L3 lookup TLB hits",requests,0.0,0.0000,60
+"MMU stage 2 L2 lookup requests",requests,0.0,0.0000,60
+"MMU stage 2 L3 lookup requests",requests,0.0,0.0000,60
+"MMU stage 2 lookup requests",requests,0.0,0.0000,60
+"Output external WriteSnoopPartial transactions",transactions,0.0,0.0000,60
+"MMU L2 lookup TLB hits",requests,0.0,0.0000,60
+"MMU L3 lookup TLB hits",requests,2095290.0,34921.5000,60
+"Output external outstanding writes 0-25%",transactions,17146870.0,285781.1667,60
+"MMU L2 table read requests",requests,30955.0,515.9167,60
+"MMU L3 table read requests",requests,544288.0,9071.4667,60
+"Output external outstanding writes 25-50%",transactions,1452510.0,24208.5000,60
+"MMU lookup requests",requests,2886090.0,48101.5000,60
+"Non-occluding quads",quads,315665561.0,5261092.6833,60
+"Reserved queue jobs",jobs,0.0,0.0000,60
+"L2 cache flush requests",requests,9108.0,151.8000,60
+"Output external WriteSnoopFull transactions",transactions,0.0,0.0000,60
+"Reserved queue job finish wait cycles",cycles,0.0,0.0000,60
+"Output external WriteNoSnoopPartial transactions",transactions,3220256.0,53670.9333,60
+"Reserved queue job dependency wait cycles",cycles,0.0,0.0000,60
+"Output external WriteNoSnoopFull transactions",transactions,28958101.0,482635.0167,60
+"Reserved queue job issue wait cycles",cycles,0.0,0.0000,60
+"Output external write transactions",transactions,32178361.0,536306.0167,60
+"Reserved queue job descriptor read wait cycles",cycles,0.0,0.0000,60
+"Output external read latency 320-383 cycles",beats,14862206.0,247703.4333,60
+"Non-fragment queue job finish wait cycles",cycles,10068995.0,167816.5833,60
+"Output external read latency 256-319 cycles",beats,18660308.0,311005.1333,60
+"Non-fragment queue job dependency wait cycles",cycles,18437897.0,307298.2833,60
+"Output external read latency 192-255 cycles",beats,30705875.0,511764.5833,60
+"Non-fragment queue job issue wait cycles",cycles,0.0,0.0000,60
+"Reserved active cycles",cycles,0.0,0.0000,60
+"Occluding quad percentage",percent,3187.5,53.1242,60
+"Non-fragment queue active cycles",cycles,251488674.0,4191477.9000,60
+"Reserved queue cache flush wait cycles",cycles,0.0,0.0000,60
+"Output external read latency 128-191 cycles",beats,30312906.0,505215.1000,60
+"Non-fragment queue job descriptor read wait cycles",cycles,9294836.0,154913.9333,60
+"Non-fragment queue cache flush wait cycles",cycles,16584207.0,276403.4500,60
+"Varying cache hit percentage",percent,4683.0,78.0504,60
+"Non-fragment tasks",tasks,78889.0,1314.8167,60
+"Fragment queue cache flush wait cycles",cycles,51101990.0,851699.8333,60
+"Varying threads per input primitive",threads,124.8,2.0794,60
+"Non-fragment jobs",jobs,80352.0,1339.2000,60
+"Varying shader thread invocations",threads,10517252.0,175287.5333,60
+"Fragment queue active cycles",cycles,1818792903.0,30313215.0500,60
+"Shaded coarse quads",quads,650233192.0,10837219.8667,60
+"Reserved queue tasks",tasks,0.0,0.0000,60
+"Output external read latency 0-127 cycles",beats,69280.0,1154.6667,60
+"Fragment queue job finish wait cycles",cycles,36556125.0,609268.7500,60
+"Output external outstanding reads 50-75%",transactions,6901246.0,115020.7667,60
+"Fragment queue job dependency wait cycles",cycles,11525488.0,192091.4667,60
+"Position cache hit percentage",percent,5386.4,89.7732,60
+"Fragment tasks",tasks,1289081.0,21484.6833,60
+"Position threads per input primitive",threads,73.6,1.2272,60
+"Fragment jobs",jobs,4870.0,81.1667,60
+"Output external outstanding reads 25-50%",transactions,7580256.0,126337.6000,60
+"Fragment queue job issue wait cycles",cycles,1713330720.0,28555512.0000,60
+"Position shader thread invocations",threads,19817004.0,330283.4000,60
+"GPU interrupt pending cycles",cycles,141215205.0,2353586.7500,60
+"Output external outstanding reads 0-25%",transactions,11885123.0,198085.3833,60
+"Fragment queue job descriptor read wait cycles",cycles,1819799.0,30329.9833,60
+"Sample test cull percentage",percent,2188.4,36.4727,60
+"GPU active cycles",cycles,1962731427.0,32712190.4500,60

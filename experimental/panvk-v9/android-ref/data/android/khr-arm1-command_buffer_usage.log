@@ -1,0 +1,4 @@
+12-05 11:52:01.128 12561 12592 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:52:01.128 12561 12592 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:52:02.677 12561 12592 I VulkanSamples: [info] Starting Benchmark for command_buffer_usage
+12-05 11:52:23.061 12561 12592 I VulkanSamples: [info] Benchmark for Command Buffer Usage completed in 19.234074 seconds (ran 900 frames, averaged 46.79196 fps)

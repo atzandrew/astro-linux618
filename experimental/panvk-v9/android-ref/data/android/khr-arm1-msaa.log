@@ -1,0 +1,5 @@
+12-05 11:50:18.687 11814 11844 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:50:18.687 11814 11844 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:50:18.814 11814 11844 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:50:18.833 11814 11844 I VulkanSamples: [info] Starting Benchmark for msaa
+12-05 11:50:34.625 11814 11844 I VulkanSamples: [info] Benchmark for MSAA completed in 14.791376 seconds (ran 900 frames, averaged 60.846264 fps)

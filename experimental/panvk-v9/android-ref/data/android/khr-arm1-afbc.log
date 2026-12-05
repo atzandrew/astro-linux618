@@ -1,0 +1,5 @@
+12-05 11:47:46.324 10822 10853 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:47:46.324 10822 10853 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:47:46.329 10822 10853 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:47:46.407 10822 10853 I VulkanSamples: [info] Starting Benchmark for afbc
+12-05 11:48:02.901 10822 10853 I VulkanSamples: [info] Benchmark for AFBC completed in 15.496606 seconds (ran 900 frames, averaged 58.077232 fps)

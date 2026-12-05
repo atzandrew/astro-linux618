@@ -1,0 +1,4 @@
+12-05 11:55:09.225 13745 13776 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:55:09.225 13745 13776 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:55:09.304 13745 13776 I VulkanSamples: [info] Starting Benchmark for texture_compression_comparison
+12-05 11:55:26.569 13745 13776 I VulkanSamples: [info] Benchmark for Texture compression comparison completed in 16.26123 seconds (ran 900 frames, averaged 55.346367 fps)

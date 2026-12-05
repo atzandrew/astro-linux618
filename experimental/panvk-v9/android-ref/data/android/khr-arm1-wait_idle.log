@@ -1,0 +1,4 @@
+12-05 11:51:11.574 12188 12218 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:51:11.574 12188 12218 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:51:12.363 12188 12218 I VulkanSamples: [info] Starting Benchmark for wait_idle
+12-05 11:51:28.384 12188 12218 I VulkanSamples: [info] Benchmark for Wait Idle completed in 14.953534 seconds (ran 900 frames, averaged 60.18644 fps)

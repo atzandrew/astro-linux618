@@ -1685,3 +1685,18 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   off; session noafbc unchanged. SSH-started Firefox had AFBC on (no
   session env). Details: docs/kwin-gpu-cost.md "YouTube at half rate".
   Test prefs removed from the youtube-hw profile.
+
+## 2026-12-05 — Android reference (ARM driver vs PanVK v9): stock Android on slot a
+
+- Flashed (user, mtk, LivingWall): `boot_a`,`dtbo_a` = P0 stock (`2cc8964b…`,
+  `2b9da4d7…`); then `boot_a` = Magisk v31.1 patched stock (`5b91cf5b…`). Linux
+  `boot_a` (`58847af0…` = `out/boot-di1.img`) and `dtbo_a` (`9c2f926b…`) read first and
+  kept on Hydra + LivingWall (`~/Build/aref/backup/`). `userdata`: formatted by stock
+  Android on first boot (Linux root gone, as decided). Slot, GPT, preloader untouched.
+- Results, method, captures: experimental/panvk-v9/android-ref/README.md. Same 748 MHz top
+  clock on both drivers (MTK gpufreq source + device OPP table); MTK DVFS ran the samples
+  at 358 MHz until pinned. Fragment work near parity, compute/shadow/instancing 2.5-4x
+  behind (to confirm with Linux-side busy time); Heaven DX11 could not run on Android.
+- Way back: `mtk w boot_a,dtbo_a linux-boot_a.bin,linux-dtbo_a.bin`, Debian userdata
+  image, docs/rootfs-plan.md + docs/desktop.md, `apt install box64`, unpack
+  `astro-heaven-20261205.tar` (sha256 `d2674b03…`), `qfps.sh`.

@@ -1,0 +1,4 @@
+12-05 11:53:39.082 13277 13307 W VulkanSamples: [warning] (HPPSwapchain) Image extent (0, 0) not supported. Selecting (1080, 2340).
+12-05 11:53:39.082 13277 13307 I VulkanSamples: [info] (HPPSwapchain) Present mode selected: Fifo
+12-05 11:53:39.161 13277 13307 I VulkanSamples: [info] Starting Benchmark for swapchain_images
+12-05 11:53:54.921 13277 13307 I VulkanSamples: [info] Benchmark for Swapchain Images completed in 14.763653 seconds (ran 900 frames, averaged 60.96052 fps)

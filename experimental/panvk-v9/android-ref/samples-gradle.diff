@@ -1,0 +1,220 @@
+diff --git a/android/examples/bloom/build.gradle b/android/examples/bloom/build.gradle
+index d76ccbf..c54f099 100644
+--- a/android/examples/bloom/build.gradle
++++ b/android/examples/bloom/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/computeparticles/build.gradle b/android/examples/computeparticles/build.gradle
+index eef6363..c582168 100644
+--- a/android/examples/computeparticles/build.gradle
++++ b/android/examples/computeparticles/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/deferred/build.gradle b/android/examples/deferred/build.gradle
+index 5d02e23..9dd1eef 100644
+--- a/android/examples/deferred/build.gradle
++++ b/android/examples/deferred/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/gltfscenerendering/build.gradle b/android/examples/gltfscenerendering/build.gradle
+index 28af3e8..e0bf010 100644
+--- a/android/examples/gltfscenerendering/build.gradle
++++ b/android/examples/gltfscenerendering/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/hdr/build.gradle b/android/examples/hdr/build.gradle
+index d59fa66..b5c0338 100644
+--- a/android/examples/hdr/build.gradle
++++ b/android/examples/hdr/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/indirectdraw/build.gradle b/android/examples/indirectdraw/build.gradle
+index 2775192..42b4110 100644
+--- a/android/examples/indirectdraw/build.gradle
++++ b/android/examples/indirectdraw/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/instancing/build.gradle b/android/examples/instancing/build.gradle
+index 48fc174..c7fd831 100644
+--- a/android/examples/instancing/build.gradle
++++ b/android/examples/instancing/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/pbrtexture/build.gradle b/android/examples/pbrtexture/build.gradle
+index cdd3395..e70ec9d 100644
+--- a/android/examples/pbrtexture/build.gradle
++++ b/android/examples/pbrtexture/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/shadowmappingcascade/build.gradle b/android/examples/shadowmappingcascade/build.gradle
+index 5e234e0..8ff24f7 100644
+--- a/android/examples/shadowmappingcascade/build.gradle
++++ b/android/examples/shadowmappingcascade/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
+diff --git a/android/examples/ssao/build.gradle b/android/examples/ssao/build.gradle
+index a89ec2c..c4e675d 100644
+--- a/android/examples/ssao/build.gradle
++++ b/android/examples/ssao/build.gradle
+@@ -15,7 +15,7 @@ android {
+         externalNativeBuild {
+             cmake {
+                 cppFlags "-std=c++20"
+-                arguments "-DANDROID_STL=c++_shared", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
++                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", '-DANDROID_TOOLCHAIN=clang', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+             }
+         }
+     }
+@@ -25,6 +25,8 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
++            debuggable true
++            signingConfig signingConfigs.debug
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+     }
