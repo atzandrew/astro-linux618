@@ -666,6 +666,57 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     opt-in `PANVK_OQ_FOLD` extension to statistics queries (built, not yet
     tested) so batches become overlap-eligible.
 
+- 2026-12-04 21:05: **Charging was stuck at 500 mA (the 20:59 shutdown was
+  the battery at 4%, a clean low-battery power-off, not a crash).** The
+  MT6360 charger detects every port as SDP (USB 2.0 host, 500 mA) because
+  its Type-C/PD part never probes: `mt6360-tcpc: Failed to locate of_node`
+  (no DT node). So no Type-C current advertisement and no PD 9 V. Temporary,
+  root, resets on unplug/reboot: `input_current_limit` 3 A and
+  `constant_charge_current` 2 A in `/sys/class/power_supply/mt6360-chg.4.auto`
+  (Anker 100 W, USB-C): 250 mA -> ~1.3 A into the battery, 23-24 C. A
+  watchdog (`/var/tmp/chgwatch.sh`, root, 60 min) drops back to 0.5 A at 42 C.
+  Real fix: add the MT6360 TCPC node to the DTS (Type-C detection + PD, ~18 W).
+
+- 2026-12-04 21:10-22:30: **Folding query writes, the barrier ceiling, and
+  faster tools.**
+  - `PANVK_OQ_FOLD` now covers statistics queries too (Mesa b6b73d9, patch
+    0028, opt-in): resets begun with no batch open go at the start of the
+    next batch, EndQuery no longer closes the batch, and the CPU-summed
+    statistics plus availability writes go in one batch at the end of the
+    command buffer. Overlap-eligible batches in Heaven DX11: 361 -> 19,081
+    of 20,000. Quick FPS with `PANVK_JM_OVERLAP=1`: 11.20 / 11.12 vs 10.82 /
+    10.75 (+3.5%). Sampled CTS (query_pool occlusion + 1/10 statistics,
+    2,318 cases): identical to default apart from one flake that did not
+    reproduce in 20 repeats (the shader-db replay was running at the same
+    time). A soak before making it default was cut short (Astro needed for
+    something else); still opt-in.
+  - **Barriers are not the main limit.** Overlap chains still restart at
+    nearly every batch (18,036 starts vs 1,045 continuations): DXVK's pass
+    barriers name every shader stage as destination (render target ->
+    sampled: `src=COLOR_ATTACHMENT_OUTPUT dst=VS|TCS|TES|GS|FS|CS|TRANSFER`,
+    ~3,100/min, plus FS-read -> all and all -> all). Diagnostic
+    `PANVK_OVL_IGNORE_BARRIERS=1` (unsafe, debug diff only) measures the
+    ceiling: 12.13 / 12.25 vs 11.62 / 11.66 (+4.6%, 20 s windows), with
+    one GPU fault in one run. Not worth a riskier barrier rule now.
+  - So after the statistics fix the frame is dominated by **fragment work**
+    (~76 ms serialized at 720p). Shader-db: of 79 fragment shaders 21 run
+    at 1 thread, only 8 of them above 32 registers: the 2-thread attempt
+    uses two 16-register windows (r0-r15, r48-r63, preloads at r57-r63) and
+    fails without trying to spill. Experiment `PAN_RA_SPILL32=N` (debug
+    diff, built, untested) lets it spill N values first.
+  - Tools: `dxvk/qfps.sh` now measures a 20 s window (30-50 s, ~75 s per
+    run, repeatable to ~0.1 FPS). `bench/prof/sdb.sh` + `sdb-compare.py`:
+    shader-db over the DX11 capture (the replay compiles all 218 pipelines
+    while loading state, ~11 s, then stops), per-shader stats compared in
+    ~25 s per compiler experiment. `dxvk/live-ab.sh` + `PANVK_LIVE`
+    (debug diff): A/B inside one Heaven run by flipping driver switches
+    from a file. Works, but the benchmark camera makes 8 s segments too
+    noisy (per-cycle sd 1.4 FPS); useful only with a static scene.
+  - Mesa: cbe8058 (0026, statistics on CPU, default), c4e2e44 (0027,
+    `PAN_PSCHED_LIMIT`, opt-in), b6b73d9 (0028, `PANVK_OQ_FOLD`, opt-in),
+    each built clean from the committed tree. Astro still runs a working-
+    tree build (same defaults plus env-gated debug hooks).
+
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (13.13 FPS 720p Medium, was 10.88),

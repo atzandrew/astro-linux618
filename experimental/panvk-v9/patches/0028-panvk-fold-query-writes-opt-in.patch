@@ -1,0 +1,377 @@
+From b6b73d9d300435656e82321bb891326cb84116cb Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Fri, 4 Dec 2026 21:50:43 -0800
+Subject: [PATCH 2/2] panvk: fold occlusion and statistics query writes (v9 JM,
+ opt-in)
+
+DXVK keeps a pipeline statistics query open on nearly every pass. Each
+vkCmdBeginQuery outside a batch opened one just for the reset writes, and
+each vkCmdEndQuery closed the current batch for the availability write:
+about one extra single-job batch per pass, and every draw batch carried a
+WRITE_VALUE job, which keeps it out of the JM overlap.
+
+PANVK_OQ_FOLD=1 (latched per command buffer): a reset begun with no batch
+open goes at the start of the next batch (counted in oq_safe_writes, which
+the overlap accepts: a query must be reset between uses, so a reset cannot
+race its previous use). EndQuery no longer closes the batch; the CPU-summed
+statistics (one raw panlib_stats_add each) and the availability writes go
+in one batch at the end of the command buffer, or before
+vkCmdResetQueryPool / vkCmdCopyQueryPoolResults, after all the fragment
+work that wrote the counters. Availability may become visible later than
+EndQuery, which the spec allows.
+
+Heaven DX11 with PANVK_JM_OVERLAP=1: overlap-eligible batches 361 ->
+19,081 of 20,000; quick FPS 11.20 / 11.12 vs 10.82 / 10.75 (+3.5%). CTS
+query_pool occlusion + 1/10 of statistics (2,318 cases): same results as
+without, one flake that did not reproduce in 20 repeats. Chains still
+break at DXVK's barriers (dst names every shader stage); ignoring them
+entirely (unsafe) would add at most ~4.6%.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_cmd_buffer.h    |  21 +++
+ src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c |  17 ++
+ src/panfrost/vulkan/jm/panvk_vX_cmd_query.c  | 167 +++++++++++++++++++
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c  |   5 +-
+ 4 files changed, 209 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+index 0e79b25..3b507d0 100644
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -33,6 +33,9 @@
+ 
+ struct panvk_batch {
+    struct list_head node;
++   /* PANVK_OQ_FOLD: query reset writes in vtc_jc that may overlap the
++    * previous batch's fragment work (see panvk_overlap_eligible()). */
++   uint32_t oq_safe_writes;
+    struct util_dynarray jobs;
+    struct util_dynarray event_ops;
+    struct pan_jc vtc_jc;
+@@ -112,6 +115,17 @@ struct panvk_cmd_buffer {
+    struct list_head push_sets;
+    struct panvk_batch *cur_batch;
+ 
++   /* PANVK_OQ_FOLD: query writes not yet in a batch. Resets (begun with
++    * no batch open) go at the start of the next batch; the CPU-summed
++    * statistics (struct panlib_stats_params) and availability writes (in
++    * that order) go in one batch at the end of the command buffer or before
++    * a command that reads query memory. Addresses are uint64_t. */
++   struct util_dynarray oq_pending_resets;
++   struct util_dynarray oq_pending_avail;
++   struct util_dynarray oq_pending_stats;
++   /* PANVK_OQ_FOLD, latched at vkBeginCommandBuffer. */
++   bool oq_fold;
++
+    struct {
+       struct panvk_cmd_graphics_state gfx;
+       struct panvk_cmd_compute_state compute;
+@@ -218,6 +232,13 @@ struct panvk_batch *
+ 
+ void panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf);
+ 
++#if PAN_ARCH == 9
++bool panvk_oq_fold_enabled(void);
++void panvk_per_arch(cmd_oq_emit_pending_resets)(struct panvk_cmd_buffer *cmdbuf,
++                                                struct panvk_batch *batch);
++void panvk_per_arch(cmd_oq_flush)(struct panvk_cmd_buffer *cmdbuf);
++#endif
++
+ struct panvk_batch *
+    panvk_per_arch(cmd_query_batch)(struct panvk_cmd_buffer *cmdbuf);
+ 
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index 4745afa..107a4e9 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -752,6 +752,8 @@ panvk_per_arch(cmd_open_batch)(struct panvk_cmd_buffer *cmdbuf)
+ #if PAN_ARCH == 9
+    if (cmdbuf->cur_batch && cmdbuf->state.cond_render.active)
+       panvk_cond_render_open(cmdbuf);
++   if (cmdbuf->cur_batch)
++      panvk_per_arch(cmd_oq_emit_pending_resets)(cmdbuf, cmdbuf->cur_batch);
+ #endif
+    return cmdbuf->cur_batch;
+ }
+@@ -771,6 +773,9 @@ panvk_per_arch(EndCommandBuffer)(VkCommandBuffer commandBuffer)
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+ 
+    panvk_per_arch(cmd_close_batch)(cmdbuf);
++#if PAN_ARCH == 9
++   panvk_per_arch(cmd_oq_flush)(cmdbuf);
++#endif
+ 
+    panvk_pool_flush_maps(&cmdbuf->desc_pool);
+ 
+@@ -857,6 +862,9 @@ panvk_reset_cmdbuf(struct vk_command_buffer *vk_cmdbuf,
+    panvk_pool_reset(&cmdbuf->tls_pool);
+    panvk_pool_reset(&cmdbuf->varying_pool);
+    panvk_cmd_buffer_obj_list_reset(cmdbuf, push_sets);
++   util_dynarray_clear(&cmdbuf->oq_pending_resets);
++   util_dynarray_clear(&cmdbuf->oq_pending_avail);
++   util_dynarray_clear(&cmdbuf->oq_pending_stats);
+ 
+    memset(&cmdbuf->state, 0, sizeof(cmdbuf->state));
+ }
+@@ -884,6 +892,9 @@ panvk_destroy_cmdbuf(struct vk_command_buffer *vk_cmdbuf)
+    panvk_pool_cleanup(&cmdbuf->tls_pool);
+    panvk_pool_cleanup(&cmdbuf->varying_pool);
+    panvk_cmd_buffer_obj_list_cleanup(cmdbuf, push_sets);
++   util_dynarray_fini(&cmdbuf->oq_pending_resets);
++   util_dynarray_fini(&cmdbuf->oq_pending_avail);
++   util_dynarray_fini(&cmdbuf->oq_pending_stats);
+    vk_command_buffer_finish(&cmdbuf->vk);
+    vk_free(&dev->vk.alloc, cmdbuf);
+ }
+@@ -958,6 +969,9 @@ panvk_create_cmdbuf(struct vk_command_pool *vk_pool, VkCommandBufferLevel level,
+                    &var_pool_props);
+ 
+    list_inithead(&cmdbuf->batches);
++   util_dynarray_init(&cmdbuf->oq_pending_resets, NULL);
++   util_dynarray_init(&cmdbuf->oq_pending_avail, NULL);
++   util_dynarray_init(&cmdbuf->oq_pending_stats, NULL);
+    *cmdbuf_out = &cmdbuf->vk;
+    return VK_SUCCESS;
+ }
+@@ -975,6 +989,9 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+ 
+    vk_command_buffer_begin(&cmdbuf->vk, pBeginInfo);
++#if PAN_ARCH == 9
++   cmdbuf->oq_fold = panvk_oq_fold_enabled();
++#endif
+ 
+    return VK_SUCCESS;
+ }
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+index fc16554..c630a80 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+@@ -70,6 +70,80 @@ panvk_emit_write_job(struct panvk_cmd_buffer *cmd, struct panvk_batch *batch,
+                   &job, false);
+ }
+ 
++#if PAN_ARCH == 9
++/* PANVK_OQ_FOLD=1 (experiment, v9 JM, pairs with PANVK_JM_OVERLAP=1):
++ * occlusion queries no longer split batches. A reset write begun with no
++ * batch open goes at the start of the next batch; availability writes are
++ * collected and emitted in one batch at the end of the command buffer (or
++ * before vkCmdResetQueryPool / vkCmdCopyQueryPoolResults), after all the
++ * fragment work that wrote the counters. Availability arriving later than
++ * EndQuery is allowed; resets of a query can't race its previous use since
++ * a query must be reset between uses. */
++bool
++panvk_oq_fold_enabled(void)
++{
++   static int cached = -1;
++   int v = p_atomic_read_relaxed(&cached);
++   if (v < 0) {
++      v = pan_env_flag("PANVK_OQ_FOLD") != NULL;
++      p_atomic_set(&cached, v);
++   }
++   return v;
++}
++
++static void panvk_emit_write_job(struct panvk_cmd_buffer *cmd,
++                                 struct panvk_batch *batch,
++                                 enum mali_write_value_type type,
++                                 uint64_t addr, uint64_t value);
++
++void
++panvk_per_arch(cmd_oq_emit_pending_resets)(struct panvk_cmd_buffer *cmd,
++                                           struct panvk_batch *batch)
++{
++   util_dynarray_foreach(&cmd->oq_pending_resets, uint64_t, addr) {
++      panvk_emit_write_job(cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_64,
++                           *addr, 0);
++      batch->oq_safe_writes++;
++   }
++   util_dynarray_clear(&cmd->oq_pending_resets);
++}
++
++void
++panvk_per_arch(cmd_oq_flush)(struct panvk_cmd_buffer *cmd)
++{
++   if (!util_dynarray_num_elements(&cmd->oq_pending_resets, uint64_t) &&
++       !util_dynarray_num_elements(&cmd->oq_pending_avail, uint64_t) &&
++       !util_dynarray_num_elements(&cmd->oq_pending_stats,
++                                   struct panlib_stats_params))
++      return;
++
++   /* After every batch recorded so far: the counters are final. */
++   panvk_per_arch(cmd_close_batch)(cmd);
++   struct panvk_batch *batch = panvk_per_arch(cmd_open_batch)(cmd);
++   if (!batch)
++      return;
++   util_dynarray_foreach(&cmd->oq_pending_stats, struct panlib_stats_params,
++                         p) {
++      struct pan_ptr args = panvk_cmd_alloc_dev_mem(
++         cmd, desc, sizeof(struct panlib_stats_params), 16);
++      if (!args.gpu)
++         break;
++      memcpy(args.cpu, p, sizeof(*p));
++      struct panvk_precomp_ctx precomp_ctx = panvk_per_arch(precomp_cs)(cmd);
++      panlib_stats_add(&precomp_ctx, panlib_1d(1),
++                       (enum panlib_barrier)(PANLIB_BARRIER_JM_BARRIER |
++                                             PANLIB_BARRIER_JM_SUPPRESS_PREFETCH),
++                       args.gpu);
++   }
++   util_dynarray_clear(&cmd->oq_pending_stats);
++   util_dynarray_foreach(&cmd->oq_pending_avail, uint64_t, addr)
++      panvk_emit_write_job(cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_32,
++                           *addr, 1);
++   util_dynarray_clear(&cmd->oq_pending_avail);
++   panvk_per_arch(cmd_close_batch)(cmd);
++}
++#endif
++
+ static struct panvk_batch *
+ open_batch(struct panvk_cmd_buffer *cmd, bool *had_batch)
+ {
+@@ -124,6 +198,9 @@ panvk_per_arch(CmdResetQueryPool)(VkCommandBuffer commandBuffer,
+    if (queryCount == 0)
+       return;
+ 
++#if PAN_ARCH == 9
++   panvk_per_arch(cmd_oq_flush)(cmd);
++#endif
+    if (cmd->cur_batch && cmd->cur_batch->query_batch)
+       panvk_per_arch(cmd_close_batch)(cmd);
+ 
+@@ -235,6 +312,59 @@ panvk_per_arch(CmdBeginQueryIndexedEXT)(VkCommandBuffer commandBuffer,
+           UINT16_MAX - pool->reports_per_query - 2)
+       panvk_per_arch(cmd_close_batch)(cmd);
+ 
++#if PAN_ARCH == 9
++   if (pool->vk.query_type == VK_QUERY_TYPE_PIPELINE_STATISTICS &&
++       cmd->oq_fold) {
++      const uint64_t report_addr = panvk_query_report_dev_addr(pool, query);
++      for (unsigned i = 0; i < pool->reports_per_query; i++) {
++         uint64_t a = report_addr + i * sizeof(struct panvk_query_report);
++         if (cmd->cur_batch) {
++            panvk_emit_write_job(cmd, cmd->cur_batch,
++                                 MALI_WRITE_VALUE_TYPE_IMMEDIATE_64, a, 0);
++            cmd->cur_batch->oq_safe_writes++;
++         } else {
++            util_dynarray_append(&cmd->oq_pending_resets, a);
++         }
++      }
++      cmd->state.stats.addr = report_addr;
++      cmd->state.stats.mask = pool->vk.pipeline_statistics;
++      memset(cmd->state.stats.cpu, 0, sizeof(cmd->state.stats.cpu));
++      cmd->state.stats.cpu_dirty = false;
++      cmd->state.stats.owns_oq = false;
++      const uint64_t fs = panvk_v9_stats_counter(cmd, 7);
++      if (fs && cmd->state.gfx.occlusion_query.mode ==
++                   MALI_OCCLUSION_MODE_DISABLED) {
++         cmd->state.gfx.occlusion_query.ptr = fs;
++         cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_COUNTER;
++         cmd->state.stats.owns_oq = true;
++         gfx_state_set_dirty(cmd, OQ);
++      }
++      return;
++   }
++
++   if (pool->vk.query_type == VK_QUERY_TYPE_OCCLUSION &&
++       cmd->oq_fold && !cmd->state.stats.addr) {
++      const uint64_t report_addr = panvk_query_report_dev_addr(pool, query);
++      cmd->state.stats.owns_oq = false;
++      cmd->state.gfx.occlusion_query.ptr = report_addr;
++      cmd->state.gfx.occlusion_query.mode =
++         flags & VK_QUERY_CONTROL_PRECISE_BIT ? MALI_OCCLUSION_MODE_COUNTER
++                                              : MALI_OCCLUSION_MODE_PREDICATE;
++      gfx_state_set_dirty(cmd, OQ);
++      for (unsigned i = 0; i < pool->reports_per_query; i++) {
++         uint64_t a = report_addr + i * sizeof(struct panvk_query_report);
++         if (cmd->cur_batch) {
++            panvk_emit_write_job(cmd, cmd->cur_batch,
++                                 MALI_WRITE_VALUE_TYPE_IMMEDIATE_64, a, 0);
++            cmd->cur_batch->oq_safe_writes++;
++         } else {
++            util_dynarray_append(&cmd->oq_pending_resets, a);
++         }
++      }
++      return;
++   }
++#endif
++
+    bool had_batch;
+    struct panvk_batch *batch = open_batch(cmd, &had_batch);
+    uint64_t report_addr = panvk_query_report_dev_addr(pool, query);
+@@ -311,6 +441,40 @@ panvk_per_arch(CmdEndQueryIndexedEXT)(VkCommandBuffer commandBuffer,
+ #if PAN_ARCH == 9
+    defer = pool->vk.query_type == VK_QUERY_TYPE_OCCLUSION &&
+            !cmd->state.stats.addr && pan_env_flag("PANVK_DEFER_OQ");
++#endif
++#if PAN_ARCH == 9
++   if (pool->vk.query_type == VK_QUERY_TYPE_PIPELINE_STATISTICS &&
++       cmd->oq_fold) {
++      if (cmd->state.stats.cpu_dirty) {
++         struct panlib_stats_params p;
++         memset(&p, 0, sizeof(p));
++         p.raw_only = 1;
++         for (unsigned i = 0; i < PANLIB_STATS; i++) {
++            p.counter[i] = panvk_v9_stats_counter(cmd, i);
++            p.raw[i] = cmd->state.stats.cpu[i];
++         }
++         util_dynarray_append(&cmd->oq_pending_stats, p);
++      }
++      if (cmd->state.stats.owns_oq) {
++         cmd->state.gfx.occlusion_query.ptr = 0;
++         cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_DISABLED;
++         gfx_state_set_dirty(cmd, OQ);
++      }
++      memset(&cmd->state.stats, 0, sizeof(cmd->state.stats));
++      util_dynarray_append(&cmd->oq_pending_avail,
++                           panvk_query_available_dev_addr(pool, query));
++      return;
++   }
++
++   if (pool->vk.query_type == VK_QUERY_TYPE_OCCLUSION &&
++       cmd->oq_fold && !cmd->state.stats.addr) {
++      cmd->state.gfx.occlusion_query.ptr = 0;
++      cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_DISABLED;
++      gfx_state_set_dirty(cmd, OQ);
++      util_dynarray_append(&cmd->oq_pending_avail,
++                           panvk_query_available_dev_addr(pool, query));
++      return;
++   }
+ #endif
+    bool end_sync = cmd->cur_batch != NULL && !defer;
+ 
+@@ -407,6 +571,9 @@ panvk_per_arch(CmdCopyQueryPoolResults)(
+    VK_FROM_HANDLE(panvk_query_pool, pool, queryPool);
+    VK_FROM_HANDLE(panvk_buffer, dst_buffer, dstBuffer);
+ 
++#if PAN_ARCH == 9
++   panvk_per_arch(cmd_oq_flush)(cmd);
++#endif
+    if (cmd->cur_batch && cmd->cur_batch->query_batch)
+       panvk_per_arch(cmd_close_batch)(cmd);
+ 
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index a9e808a..e09ae66 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -113,13 +113,16 @@ panvk_overlap_eligible(const struct panvk_cmd_buffer *cmdbuf,
+                                   struct panvk_cmd_event_op))
+       return false;
+ 
+-   unsigned compute = 0;
++   unsigned compute = 0, writes = 0;
+    util_dynarray_foreach(&batch->jobs, void *, job) {
+       const uint8_t *h = *job;
+       uint32_t w4 = h[16] | (h[17] << 8) | (h[18] << 16) | ((uint32_t)h[19] << 24);
+       unsigned type = (w4 >> 1) & 0x7f;
+       if (type == MALI_JOB_TYPE_COMPUTE)
+          compute++;
++      else if (type == MALI_JOB_TYPE_WRITE_VALUE &&
++               ++writes <= batch->oq_safe_writes)
++         ; /* PANVK_OQ_FOLD query reset, safe to overlap */
+       else if (type != MALI_JOB_TYPE_MALLOC_VERTEX &&
+                type != MALI_JOB_TYPE_FRAGMENT)
+          return false;
+-- 
+2.56.1
+

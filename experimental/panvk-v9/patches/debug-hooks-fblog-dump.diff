@@ -1,77 +1,36 @@
-diff --git a/src/panfrost/compiler/bifrost/bi_debug.c b/src/panfrost/compiler/bifrost/bi_debug.c
-index 959c68d..ce1ac4b 100644
---- a/src/panfrost/compiler/bifrost/bi_debug.c
-+++ b/src/panfrost/compiler/bifrost/bi_debug.c
-@@ -39,6 +39,16 @@ DEBUG_GET_ONCE_FLAGS_OPTION(bifrost_debug, "BIFROST_MESA_DEBUG",
- unsigned bifrost_debug = 0;
+diff --git a/src/panfrost/compiler/bifrost/bi_ra.c b/src/panfrost/compiler/bifrost/bi_ra.c
+index 55ee9cf..c834352 100644
+--- a/src/panfrost/compiler/bifrost/bi_ra.c
++++ b/src/panfrost/compiler/bifrost/bi_ra.c
+@@ -1412,6 +1412,28 @@ bi_register_allocate(bi_context *ctx)
+    if (ctx->arch >= 7) {
+       l = bi_allocate_registers(ctx, &success, false);
  
- DEBUG_GET_ONCE_BOOL_OPTION(bifrost_late_vectorize, "PAN_LATE_VECTORIZE", false)
-+/* EXPERIMENT: PAN_PSCHED_LIMIT=N caps the register pressure (32-bit words)
-+ * up to which the Valhall pre-RA scheduler hoists input messages for latency;
-+ * 0 (default) keeps the old limit, the block's original peak. */
-+DEBUG_GET_ONCE_NUM_OPTION(bifrost_psched_limit, "PAN_PSCHED_LIMIT", 0)
++      /* EXPERIMENT: PAN_RA_SPILL32=N lets the half-file (2-thread) attempt
++       * spill up to N values before falling back to the full file at half
++       * occupancy. Not in the shader cache key: use
++       * MESA_SHADER_CACHE_DISABLE=true. Spills of a failed attempt stay. */
++      static int spill32 = -1;
++      if (spill32 < 0) {
++         const char *e = getenv("PAN_RA_SPILL32");
++         spill32 = e ? atoi(e) : 0;
++      }
++      for (int t = 0; !success && t < spill32 && !ctx->inputs->is_blend;
++           t++) {
++         signed spill_node = bi_choose_spill_node(ctx, l);
++         if (spill_node == -1)
++            break;
++         spill_count =
++            bi_spill_register(ctx, bi_get_index(spill_node), spill_count,
++                              bi_get_index(l->spill_node));
++         lcra_free(l);
++         bi_coalesce_tied(ctx);
++         l = bi_allocate_registers(ctx, &success, false);
++      }
 +
-+unsigned
-+bifrost_psched_limit(void)
-+{
-+   return MIN2(debug_get_option_bifrost_psched_limit(), 63);
-+}
- 
- bool
- bifrost_late_vectorize(void)
-diff --git a/src/panfrost/compiler/bifrost/bi_debug.h b/src/panfrost/compiler/bifrost/bi_debug.h
-index 6555ecf..f6540c7 100644
---- a/src/panfrost/compiler/bifrost/bi_debug.h
-+++ b/src/panfrost/compiler/bifrost/bi_debug.h
-@@ -43,6 +43,7 @@ bool bifrost_want_debug_info(void);
- /* PAN_LATE_VECTORIZE=1: run the UBO load vectoriser a second time after the
-  * late optimisation loop. Off by default. */
- bool bifrost_late_vectorize(void);
-+unsigned bifrost_psched_limit(void);
- 
- #ifdef __cplusplus
- } /* extern C */
-diff --git a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
-index c79284f..963189d 100644
---- a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
-+++ b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
-@@ -7,6 +7,7 @@
- 
- #include "util/dag.h"
- #include "compiler.h"
-+#include "bi_debug.h"
- 
- struct sched_ctx {
-    /* Dependency graph */
-@@ -311,9 +312,13 @@ pressure_schedule_block(bi_context *ctx, bi_block *block, struct sched_ctx *s)
-    struct sched_node **schedule = calloc(nr_ins, sizeof(struct sched_node *));
-    nr_ins = 0;
- 
-+   signed limit = orig_max_pressure;
-+   if (ctx->arch >= 9 && bifrost_psched_limit())
-+      limit = MIN2(limit, (signed)bifrost_psched_limit());
-+
-    while (!list_is_empty(&s->dag->heads)) {
-       struct sched_node *node =
--         choose_instr(s, pressure, orig_max_pressure, ctx->arch >= 9);
-+         choose_instr(s, pressure, limit, ctx->arch >= 9);
-       pressure += calculate_pressure_delta(node->instr, s->live);
-       max_pressure = MAX2(pressure, max_pressure);
-       dag_prune_head(s->dag, &node->dag);
-diff --git a/src/panfrost/compiler/pan_compiler.c b/src/panfrost/compiler/pan_compiler.c
-index f611d43..7142b14 100644
---- a/src/panfrost/compiler/pan_compiler.c
-+++ b/src/panfrost/compiler/pan_compiler.c
-@@ -108,7 +108,8 @@ pan_get_compiler_flags(unsigned arch)
-       /* PAN_LATE_VECTORIZE changes the code too. Bit 29 is only shared with
-        * the Kraid flag bits, which this build (no Rust) never sets. */
-       return bi_flags | (use_kraid << 18) | (kraid_flags << 22) |
--             (bifrost_late_vectorize() ? (1u << 29) : 0);
-+             (bifrost_late_vectorize() ? (1u << 29) : 0) |
-+             (bifrost_psched_limit() << 23); /* bits 23-28, Kraid unused */
-    } else {
-       return midgard_get_compiler_flags();
-    }
+       if (success) {
+          ctx->info.work_reg_count = 32;
+       } else {
 diff --git a/src/panfrost/perf/quick.c b/src/panfrost/perf/quick.c
 index 33d658d..6a75b8d 100644
 --- a/src/panfrost/perf/quick.c
@@ -98,16 +57,13 @@ index 33d658d..6a75b8d 100644
     pan_perf_dump(perf);
  
 diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
-index 0e79b25..80c13c7 100644
+index 3b507d0..589a03d 100644
 --- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
 +++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
-@@ -33,6 +33,14 @@
- 
- struct panvk_batch {
-    struct list_head node;
-+   /* PANVK_OQ_FOLD: query reset writes in vtc_jc that may overlap the
-+    * previous batch's fragment work (see panvk_overlap_eligible()). */
-+   uint32_t oq_safe_writes;
+@@ -36,6 +36,11 @@ struct panvk_batch {
+    /* PANVK_OQ_FOLD: query reset writes in vtc_jc that may overlap the
+     * previous batch's fragment work (see panvk_overlap_eligible()). */
+    uint32_t oq_safe_writes;
 +   /* TEMPORARY DEBUG (PANVK_DUMP_DRAWS, panvk_fb_log.h): colour targets to
 +    * dump after this batch's fragment job, and the draw counter at close. */
 +   const struct pan_image_view *dbg_dump_iv[8];
@@ -116,43 +72,51 @@ index 0e79b25..80c13c7 100644
     struct util_dynarray jobs;
     struct util_dynarray event_ops;
     struct pan_jc vtc_jc;
-@@ -112,6 +120,17 @@ struct panvk_cmd_buffer {
+@@ -115,16 +120,18 @@ struct panvk_cmd_buffer {
     struct list_head push_sets;
     struct panvk_batch *cur_batch;
  
+-   /* PANVK_OQ_FOLD: query writes not yet in a batch. Resets (begun with
+-    * no batch open) go at the start of the next batch; the CPU-summed
+-    * statistics (struct panlib_stats_params) and availability writes (in
+-    * that order) go in one batch at the end of the command buffer or before
+-    * a command that reads query memory. Addresses are uint64_t. */
 +   /* PANVK_OQ_FOLD: occlusion query writes not yet in a batch. Resets
 +    * (begun with no batch open) go at the start of the next batch;
 +    * availability writes go in one batch at the end of the command buffer
 +    * or before a command that reads query memory. Addresses (uint64_t). */
-+   struct util_dynarray oq_pending_resets;
-+   struct util_dynarray oq_pending_avail;
+    struct util_dynarray oq_pending_resets;
+    struct util_dynarray oq_pending_avail;
 +   /* PANVK_OQ_FOLD: CPU-summed statistics of ended queries, added (one
 +    * panlib_stats_add raw job each) before the availability writes. Holds
 +    * struct panlib_stats_params. */
-+   struct util_dynarray oq_pending_stats;
-+
+    struct util_dynarray oq_pending_stats;
+-   /* PANVK_OQ_FOLD, latched at vkBeginCommandBuffer. */
+-   bool oq_fold;
++   /* Experiment switches latched at vkBeginCommandBuffer (panvk_live.h). */
++   bool oq_fold, stats_cpu, ovl_ignore_barriers;
+ 
     struct {
        struct panvk_cmd_graphics_state gfx;
-       struct panvk_cmd_compute_state compute;
-@@ -218,6 +237,13 @@ struct panvk_batch *
- 
- void panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf);
- 
-+#if PAN_ARCH == 9
-+bool panvk_oq_fold_enabled(void);
-+void panvk_per_arch(cmd_oq_emit_pending_resets)(struct panvk_cmd_buffer *cmdbuf,
-+                                                struct panvk_batch *batch);
-+void panvk_per_arch(cmd_oq_flush)(struct panvk_cmd_buffer *cmdbuf);
-+#endif
-+
- struct panvk_batch *
-    panvk_per_arch(cmd_query_batch)(struct panvk_cmd_buffer *cmdbuf);
- 
+diff --git a/src/panfrost/vulkan/jm/panvk_queue.h b/src/panfrost/vulkan/jm/panvk_queue.h
+index b5ef610..6c7029c 100644
+--- a/src/panfrost/vulkan/jm/panvk_queue.h
++++ b/src/panfrost/vulkan/jm/panvk_queue.h
+@@ -29,7 +29,8 @@ struct panvk_gpu_queue {
+     * vertex/tiler chain can run while the previous batch's fragment job
+     * does. vtc_sync: last overlapped vertex/tiler chain; bank_sync[b]: last
+     * fragment job that used bank b. */
+-   bool overlap;
++   bool overlap;    /* set up (banks, syncobjs) */
++   bool overlap_on; /* PANVK_JM_OVERLAP at start-up; PANVK_LIVE may flip */
+    uint32_t vtc_sync, bank_sync[2];
+    struct panvk_priv_bo *bank_heap[2], *bank_tls[2];
+ #endif
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
-index 4745afa..d673c79 100644
+index 107a4e9..a23769a 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
-@@ -9,8 +9,12 @@
+@@ -9,11 +9,16 @@
   * SPDX-License-Identifier: MIT
   */
  
@@ -165,7 +129,11 @@ index 4745afa..d673c79 100644
  
  #include "panvk_buffer.h"
  #include "panvk_cmd_alloc.h"
-@@ -463,6 +467,51 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
++#include "panvk_live.h"
+ #include "panvk_cmd_buffer.h"
+ #if PAN_ARCH == 9
+ #include "libpan_copy.h"
+@@ -463,6 +468,51 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
           return;
        }
  
@@ -217,57 +185,69 @@ index 4745afa..d673c79 100644
        if (dev->frame_prof.passes) {
           const struct pan_fb_layout *l = &render->fb.layout;
           const struct pan_fb_load *ld = fbd_info.load;
-@@ -752,6 +801,8 @@ panvk_per_arch(cmd_open_batch)(struct panvk_cmd_buffer *cmdbuf)
+@@ -804,20 +854,46 @@ panvk_per_arch(CmdPipelineBarrier2)(VkCommandBuffer commandBuffer,
+       const VkMemoryBarrier2 *barrier = &pDependencyInfo->pMemoryBarriers[i];
+       blocks_overlap |= panvk_barrier_blocks_overlap(barrier->srcStageMask,
+                                                       barrier->dstStageMask);
++      /* TEMPORARY DEBUG: barrier stage/access masks (PANVK_FB_LOG). */
++      panvk_fb_log("BAR m src=0x%llx dst=0x%llx sa=0x%llx da=0x%llx blk=%d\n",
++                   (unsigned long long)barrier->srcStageMask,
++                   (unsigned long long)barrier->dstStageMask,
++                   (unsigned long long)barrier->srcAccessMask,
++                   (unsigned long long)barrier->dstAccessMask,
++                   panvk_barrier_blocks_overlap(barrier->srcStageMask,
++                                                barrier->dstStageMask));
+    }
+    for (uint32_t i = 0; i < pDependencyInfo->bufferMemoryBarrierCount; i++) {
+       const VkBufferMemoryBarrier2 *barrier =
+          &pDependencyInfo->pBufferMemoryBarriers[i];
+       blocks_overlap |= panvk_barrier_blocks_overlap(barrier->srcStageMask,
+                                                       barrier->dstStageMask);
++      panvk_fb_log("BAR b src=0x%llx dst=0x%llx sa=0x%llx da=0x%llx blk=%d\n",
++                   (unsigned long long)barrier->srcStageMask,
++                   (unsigned long long)barrier->dstStageMask,
++                   (unsigned long long)barrier->srcAccessMask,
++                   (unsigned long long)barrier->dstAccessMask,
++                   panvk_barrier_blocks_overlap(barrier->srcStageMask,
++                                                barrier->dstStageMask));
+    }
+    for (uint32_t i = 0; i < pDependencyInfo->imageMemoryBarrierCount; i++) {
+       const VkImageMemoryBarrier2 *barrier =
+          &pDependencyInfo->pImageMemoryBarriers[i];
+       blocks_overlap |= panvk_barrier_blocks_overlap(barrier->srcStageMask,
+                                                       barrier->dstStageMask);
++      panvk_fb_log("BAR i src=0x%llx dst=0x%llx sa=0x%llx da=0x%llx "
++                   "old=%d new=%d blk=%d\n",
++                   (unsigned long long)barrier->srcStageMask,
++                   (unsigned long long)barrier->dstStageMask,
++                   (unsigned long long)barrier->srcAccessMask,
++                   (unsigned long long)barrier->dstAccessMask,
++                   barrier->oldLayout, barrier->newLayout,
++                   panvk_barrier_blocks_overlap(barrier->srcStageMask,
++                                                barrier->dstStageMask));
+    }
+-   if (blocks_overlap)
++   /* DIAGNOSTIC ONLY, may glitch: PANVK_OVL_IGNORE_BARRIERS=1 lets overlap
++    * chains run across every barrier, to measure the ceiling. */
++   if (blocks_overlap && !cmdbuf->ovl_ignore_barriers)
+       cmdbuf->state.sync_epoch++;
+ 
+    /* Caches are flushed/invalidated at batch boundaries for now, nothing to do
+@@ -990,7 +1066,11 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+ 
+    vk_command_buffer_begin(&cmdbuf->vk, pBeginInfo);
  #if PAN_ARCH == 9
-    if (cmdbuf->cur_batch && cmdbuf->state.cond_render.active)
-       panvk_cond_render_open(cmdbuf);
-+   if (cmdbuf->cur_batch)
-+      panvk_per_arch(cmd_oq_emit_pending_resets)(cmdbuf, cmdbuf->cur_batch);
+-   cmdbuf->oq_fold = panvk_oq_fold_enabled();
++   cmdbuf->oq_fold = panvk_live_flag("PANVK_OQ_FOLD", panvk_oq_fold_enabled());
++   cmdbuf->stats_cpu =
++      !panvk_live_flag("PANVK_STATS_GPU", pan_env_flag("PANVK_STATS_GPU"));
++   cmdbuf->ovl_ignore_barriers = panvk_live_flag(
++      "PANVK_OVL_IGNORE_BARRIERS", pan_env_flag("PANVK_OVL_IGNORE_BARRIERS"));
  #endif
-    return cmdbuf->cur_batch;
- }
-@@ -771,6 +822,9 @@ panvk_per_arch(EndCommandBuffer)(VkCommandBuffer commandBuffer)
-    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
  
-    panvk_per_arch(cmd_close_batch)(cmdbuf);
-+#if PAN_ARCH == 9
-+   panvk_per_arch(cmd_oq_flush)(cmdbuf);
-+#endif
- 
-    panvk_pool_flush_maps(&cmdbuf->desc_pool);
- 
-@@ -857,6 +911,9 @@ panvk_reset_cmdbuf(struct vk_command_buffer *vk_cmdbuf,
-    panvk_pool_reset(&cmdbuf->tls_pool);
-    panvk_pool_reset(&cmdbuf->varying_pool);
-    panvk_cmd_buffer_obj_list_reset(cmdbuf, push_sets);
-+   util_dynarray_clear(&cmdbuf->oq_pending_resets);
-+   util_dynarray_clear(&cmdbuf->oq_pending_avail);
-+   util_dynarray_clear(&cmdbuf->oq_pending_stats);
- 
-    memset(&cmdbuf->state, 0, sizeof(cmdbuf->state));
- }
-@@ -884,6 +941,9 @@ panvk_destroy_cmdbuf(struct vk_command_buffer *vk_cmdbuf)
-    panvk_pool_cleanup(&cmdbuf->tls_pool);
-    panvk_pool_cleanup(&cmdbuf->varying_pool);
-    panvk_cmd_buffer_obj_list_cleanup(cmdbuf, push_sets);
-+   util_dynarray_fini(&cmdbuf->oq_pending_resets);
-+   util_dynarray_fini(&cmdbuf->oq_pending_avail);
-+   util_dynarray_fini(&cmdbuf->oq_pending_stats);
-    vk_command_buffer_finish(&cmdbuf->vk);
-    vk_free(&dev->vk.alloc, cmdbuf);
- }
-@@ -958,6 +1018,9 @@ panvk_create_cmdbuf(struct vk_command_pool *vk_pool, VkCommandBufferLevel level,
-                    &var_pool_props);
- 
-    list_inithead(&cmdbuf->batches);
-+   util_dynarray_init(&cmdbuf->oq_pending_resets, NULL);
-+   util_dynarray_init(&cmdbuf->oq_pending_avail, NULL);
-+   util_dynarray_init(&cmdbuf->oq_pending_stats, NULL);
-    *cmdbuf_out = &cmdbuf->vk;
     return VK_SUCCESS;
- }
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
-index ffd6a7c..2c5bb5d 100644
+index ffd6a7c..19dd3df 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
 @@ -10,6 +10,7 @@
@@ -278,7 +258,20 @@ index ffd6a7c..2c5bb5d 100644
  #include "util/u_atomic.h"
  #include "genxml/gen_macros.h"
  #include "pan_v9_trace.h"
-@@ -5318,13 +5319,41 @@ indirect_chain_done:
+@@ -4235,10 +4236,8 @@ emit_draw_stats_v9(struct panvk_cmd_buffer *cmdbuf,
+     * would, on the CPU; EndQuery adds the sums with one job instead of one
+     * barriered job per draw (DXVK keeps a statistics query open on nearly
+     * every pass: +14% in Heaven DX11). PANVK_STATS_GPU=1: old per-draw jobs. */
+-   static int stats_cpu = -1;
+-   if (stats_cpu < 0)
+-      stats_cpu = pan_env_flag("PANVK_STATS_GPU") == NULL;
+-   if (stats_cpu && !api->info.indirect.buffer_dev_addr && !tess && !gsd) {
++   if (cmdbuf->stats_cpu && !api->info.indirect.buffer_dev_addr && !tess &&
++       !gsd) {
+       const uint64_t verts =
+          (uint64_t)api->info.vertex.count * api->info.instance.count;
+       const uint64_t prims =
+@@ -5318,13 +5317,41 @@ indirect_chain_done:
     clear_dirty_after_draw(cmdbuf);
  }
  
@@ -320,7 +313,7 @@ index ffd6a7c..2c5bb5d 100644
     panvk_per_arch(cmd_cond_render_begin)(cmdbuf);
     if (!vk_command_buffer_has_error(&cmdbuf->vk))
        panvk_cmd_draw_v9_impl(cmdbuf, draw);
-@@ -5532,6 +5561,38 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
+@@ -5532,6 +5559,38 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
     struct panvk_cmd_graphics_state *state = &cmdbuf->state.gfx;
     bool resuming = pRenderingInfo->flags & VK_RENDERING_RESUMING_BIT;
  
@@ -359,217 +352,19 @@ index ffd6a7c..2c5bb5d 100644
     if (resuming && cmdbuf->cur_batch) {
        state->render.flags = pRenderingInfo->flags;
     } else {
-diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
-index fc16554..3d92cc3 100644
---- a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
-+++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
-@@ -70,6 +70,80 @@ panvk_emit_write_job(struct panvk_cmd_buffer *cmd, struct panvk_batch *batch,
-                   &job, false);
- }
- 
-+#if PAN_ARCH == 9
-+/* PANVK_OQ_FOLD=1 (experiment, v9 JM, pairs with PANVK_JM_OVERLAP=1):
-+ * occlusion queries no longer split batches. A reset write begun with no
-+ * batch open goes at the start of the next batch; availability writes are
-+ * collected and emitted in one batch at the end of the command buffer (or
-+ * before vkCmdResetQueryPool / vkCmdCopyQueryPoolResults), after all the
-+ * fragment work that wrote the counters. Availability arriving later than
-+ * EndQuery is allowed; resets of a query can't race its previous use since
-+ * a query must be reset between uses. */
-+bool
-+panvk_oq_fold_enabled(void)
-+{
-+   static int cached = -1;
-+   int v = p_atomic_read_relaxed(&cached);
-+   if (v < 0) {
-+      v = pan_env_flag("PANVK_OQ_FOLD") != NULL;
-+      p_atomic_set(&cached, v);
-+   }
-+   return v;
-+}
-+
-+static void panvk_emit_write_job(struct panvk_cmd_buffer *cmd,
-+                                 struct panvk_batch *batch,
-+                                 enum mali_write_value_type type,
-+                                 uint64_t addr, uint64_t value);
-+
-+void
-+panvk_per_arch(cmd_oq_emit_pending_resets)(struct panvk_cmd_buffer *cmd,
-+                                           struct panvk_batch *batch)
-+{
-+   util_dynarray_foreach(&cmd->oq_pending_resets, uint64_t, addr) {
-+      panvk_emit_write_job(cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_64,
-+                           *addr, 0);
-+      batch->oq_safe_writes++;
-+   }
-+   util_dynarray_clear(&cmd->oq_pending_resets);
-+}
-+
-+void
-+panvk_per_arch(cmd_oq_flush)(struct panvk_cmd_buffer *cmd)
-+{
-+   if (!util_dynarray_num_elements(&cmd->oq_pending_resets, uint64_t) &&
-+       !util_dynarray_num_elements(&cmd->oq_pending_avail, uint64_t) &&
-+       !util_dynarray_num_elements(&cmd->oq_pending_stats,
-+                                   struct panlib_stats_params))
-+      return;
-+
-+   /* After every batch recorded so far: the counters are final. */
-+   panvk_per_arch(cmd_close_batch)(cmd);
-+   struct panvk_batch *batch = panvk_per_arch(cmd_open_batch)(cmd);
-+   if (!batch)
-+      return;
-+   util_dynarray_foreach(&cmd->oq_pending_stats, struct panlib_stats_params,
-+                         p) {
-+      struct pan_ptr args = panvk_cmd_alloc_dev_mem(
-+         cmd, desc, sizeof(struct panlib_stats_params), 16);
-+      if (!args.gpu)
-+         break;
-+      memcpy(args.cpu, p, sizeof(*p));
-+      struct panvk_precomp_ctx precomp_ctx = panvk_per_arch(precomp_cs)(cmd);
-+      panlib_stats_add(&precomp_ctx, panlib_1d(1),
-+                       (enum panlib_barrier)(PANLIB_BARRIER_JM_BARRIER |
-+                                             PANLIB_BARRIER_JM_SUPPRESS_PREFETCH),
-+                       args.gpu);
-+   }
-+   util_dynarray_clear(&cmd->oq_pending_stats);
-+   util_dynarray_foreach(&cmd->oq_pending_avail, uint64_t, addr)
-+      panvk_emit_write_job(cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_32,
-+                           *addr, 1);
-+   util_dynarray_clear(&cmd->oq_pending_avail);
-+   panvk_per_arch(cmd_close_batch)(cmd);
-+}
-+#endif
-+
- static struct panvk_batch *
- open_batch(struct panvk_cmd_buffer *cmd, bool *had_batch)
- {
-@@ -124,6 +198,9 @@ panvk_per_arch(CmdResetQueryPool)(VkCommandBuffer commandBuffer,
-    if (queryCount == 0)
-       return;
- 
-+#if PAN_ARCH == 9
-+   panvk_per_arch(cmd_oq_flush)(cmd);
-+#endif
-    if (cmd->cur_batch && cmd->cur_batch->query_batch)
-       panvk_per_arch(cmd_close_batch)(cmd);
- 
-@@ -235,6 +312,59 @@ panvk_per_arch(CmdBeginQueryIndexedEXT)(VkCommandBuffer commandBuffer,
-           UINT16_MAX - pool->reports_per_query - 2)
-       panvk_per_arch(cmd_close_batch)(cmd);
- 
-+#if PAN_ARCH == 9
-+   if (pool->vk.query_type == VK_QUERY_TYPE_PIPELINE_STATISTICS &&
-+       panvk_oq_fold_enabled()) {
-+      const uint64_t report_addr = panvk_query_report_dev_addr(pool, query);
-+      for (unsigned i = 0; i < pool->reports_per_query; i++) {
-+         uint64_t a = report_addr + i * sizeof(struct panvk_query_report);
-+         if (cmd->cur_batch) {
-+            panvk_emit_write_job(cmd, cmd->cur_batch,
-+                                 MALI_WRITE_VALUE_TYPE_IMMEDIATE_64, a, 0);
-+            cmd->cur_batch->oq_safe_writes++;
-+         } else {
-+            util_dynarray_append(&cmd->oq_pending_resets, a);
-+         }
-+      }
-+      cmd->state.stats.addr = report_addr;
-+      cmd->state.stats.mask = pool->vk.pipeline_statistics;
-+      memset(cmd->state.stats.cpu, 0, sizeof(cmd->state.stats.cpu));
-+      cmd->state.stats.cpu_dirty = false;
-+      cmd->state.stats.owns_oq = false;
-+      const uint64_t fs = panvk_v9_stats_counter(cmd, 7);
-+      if (fs && cmd->state.gfx.occlusion_query.mode ==
-+                   MALI_OCCLUSION_MODE_DISABLED) {
-+         cmd->state.gfx.occlusion_query.ptr = fs;
-+         cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_COUNTER;
-+         cmd->state.stats.owns_oq = true;
-+         gfx_state_set_dirty(cmd, OQ);
-+      }
-+      return;
-+   }
-+
-+   if (pool->vk.query_type == VK_QUERY_TYPE_OCCLUSION &&
-+       panvk_oq_fold_enabled() && !cmd->state.stats.addr) {
-+      const uint64_t report_addr = panvk_query_report_dev_addr(pool, query);
-+      cmd->state.stats.owns_oq = false;
-+      cmd->state.gfx.occlusion_query.ptr = report_addr;
-+      cmd->state.gfx.occlusion_query.mode =
-+         flags & VK_QUERY_CONTROL_PRECISE_BIT ? MALI_OCCLUSION_MODE_COUNTER
-+                                              : MALI_OCCLUSION_MODE_PREDICATE;
-+      gfx_state_set_dirty(cmd, OQ);
-+      for (unsigned i = 0; i < pool->reports_per_query; i++) {
-+         uint64_t a = report_addr + i * sizeof(struct panvk_query_report);
-+         if (cmd->cur_batch) {
-+            panvk_emit_write_job(cmd, cmd->cur_batch,
-+                                 MALI_WRITE_VALUE_TYPE_IMMEDIATE_64, a, 0);
-+            cmd->cur_batch->oq_safe_writes++;
-+         } else {
-+            util_dynarray_append(&cmd->oq_pending_resets, a);
-+         }
-+      }
-+      return;
-+   }
-+#endif
-+
-    bool had_batch;
-    struct panvk_batch *batch = open_batch(cmd, &had_batch);
-    uint64_t report_addr = panvk_query_report_dev_addr(pool, query);
-@@ -311,6 +441,40 @@ panvk_per_arch(CmdEndQueryIndexedEXT)(VkCommandBuffer commandBuffer,
- #if PAN_ARCH == 9
-    defer = pool->vk.query_type == VK_QUERY_TYPE_OCCLUSION &&
-            !cmd->state.stats.addr && pan_env_flag("PANVK_DEFER_OQ");
-+#endif
-+#if PAN_ARCH == 9
-+   if (pool->vk.query_type == VK_QUERY_TYPE_PIPELINE_STATISTICS &&
-+       panvk_oq_fold_enabled()) {
-+      if (cmd->state.stats.cpu_dirty) {
-+         struct panlib_stats_params p;
-+         memset(&p, 0, sizeof(p));
-+         p.raw_only = 1;
-+         for (unsigned i = 0; i < PANLIB_STATS; i++) {
-+            p.counter[i] = panvk_v9_stats_counter(cmd, i);
-+            p.raw[i] = cmd->state.stats.cpu[i];
-+         }
-+         util_dynarray_append(&cmd->oq_pending_stats, p);
-+      }
-+      if (cmd->state.stats.owns_oq) {
-+         cmd->state.gfx.occlusion_query.ptr = 0;
-+         cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_DISABLED;
-+         gfx_state_set_dirty(cmd, OQ);
-+      }
-+      memset(&cmd->state.stats, 0, sizeof(cmd->state.stats));
-+      util_dynarray_append(&cmd->oq_pending_avail,
-+                           panvk_query_available_dev_addr(pool, query));
-+      return;
-+   }
-+
-+   if (pool->vk.query_type == VK_QUERY_TYPE_OCCLUSION &&
-+       panvk_oq_fold_enabled() && !cmd->state.stats.addr) {
-+      cmd->state.gfx.occlusion_query.ptr = 0;
-+      cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_DISABLED;
-+      gfx_state_set_dirty(cmd, OQ);
-+      util_dynarray_append(&cmd->oq_pending_avail,
-+                           panvk_query_available_dev_addr(pool, query));
-+      return;
-+   }
- #endif
-    bool end_sync = cmd->cur_batch != NULL && !defer;
- 
-@@ -407,6 +571,9 @@ panvk_per_arch(CmdCopyQueryPoolResults)(
-    VK_FROM_HANDLE(panvk_query_pool, pool, queryPool);
-    VK_FROM_HANDLE(panvk_buffer, dst_buffer, dstBuffer);
- 
-+#if PAN_ARCH == 9
-+   panvk_per_arch(cmd_oq_flush)(cmd);
-+#endif
-    if (cmd->cur_batch && cmd->cur_batch->query_batch)
-       panvk_per_arch(cmd_close_batch)(cmd);
- 
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
-index a9e808a..37b1a53 100644
+index e09ae66..8c6b442 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
-@@ -36,6 +36,104 @@
+@@ -21,6 +21,7 @@
+ 
+ #include "decode.h"
+ 
++#include "panvk_live.h"
+ #include "panvk_cmd_buffer.h"
+ #include "panvk_device.h"
+ #include "panvk_entrypoints.h"
+@@ -36,6 +37,104 @@
  #include "vk_framebuffer.h"
  
  #include "drm-uapi/panfrost_drm.h"
@@ -674,7 +469,7 @@ index a9e808a..37b1a53 100644
  
  #ifdef HAVE_PAN_KMOD_KBASE
  static bool
-@@ -98,33 +196,54 @@ enum panvk_overlap_mode {
+@@ -98,19 +197,25 @@ enum panvk_overlap_mode {
   * plus the panfrost specifics: one tiled layer, no events, queries,
   * timestamps, blits or workgroup memory, and only draw jobs besides the
   * batch's UBO gather job. */
@@ -708,17 +503,10 @@ index a9e808a..37b1a53 100644
 +   if (panvk_ovl_why)
        return false;
  
--   unsigned compute = 0;
-+   unsigned compute = 0, writes = 0;
-    util_dynarray_foreach(&batch->jobs, void *, job) {
-       const uint8_t *h = *job;
-       uint32_t w4 = h[16] | (h[17] << 8) | (h[18] << 16) | ((uint32_t)h[19] << 24);
-       unsigned type = (w4 >> 1) & 0x7f;
-       if (type == MALI_JOB_TYPE_COMPUTE)
-          compute++;
-+      else if (type == MALI_JOB_TYPE_WRITE_VALUE &&
-+               ++writes <= batch->oq_safe_writes)
-+         ; /* PANVK_OQ_FOLD query reset, safe to overlap */
+    unsigned compute = 0, writes = 0;
+@@ -124,10 +229,22 @@ panvk_overlap_eligible(const struct panvk_cmd_buffer *cmdbuf,
+                ++writes <= batch->oq_safe_writes)
+          ; /* PANVK_OQ_FOLD query reset, safe to overlap */
        else if (type != MALI_JOB_TYPE_MALLOC_VERTEX &&
 -               type != MALI_JOB_TYPE_FRAGMENT)
 +               type != MALI_JOB_TYPE_FRAGMENT) {
@@ -741,7 +529,7 @@ index a9e808a..37b1a53 100644
  }
  
  static VkResult
-@@ -165,6 +284,22 @@ panvk_overlap_reserve(struct panvk_gpu_queue *queue,
+@@ -168,6 +285,22 @@ panvk_overlap_reserve(struct panvk_gpu_queue *queue,
        }
     }
  
@@ -764,7 +552,7 @@ index a9e808a..37b1a53 100644
     bool grow = !queue->bank_heap[1];
     for (unsigned i = 0; i < 2; i++)
        grow |= tls_size && (!queue->bank_tls[i] ||
-@@ -292,13 +427,57 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+@@ -295,13 +428,57 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
        panvk_overlap_bind(queue, cmdbuf, batch, overlap_mode, bank);
  #endif
  
@@ -822,7 +610,7 @@ index a9e808a..37b1a53 100644
        struct drm_panfrost_submit submit = {
           .bo_handles = (uintptr_t)bos,
           .bo_handle_count = nr_bos,
-@@ -328,9 +507,15 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+@@ -331,9 +508,15 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
        result = panvk_queue_submit_job_chain(queue, cmdbuf, &submit);
        if (result != VK_SUCCESS)
           return result;
@@ -838,7 +626,7 @@ index a9e808a..37b1a53 100644
        struct drm_panfrost_submit submit = {
           .bo_handles = (uintptr_t)bos,
           .bo_handle_count = nr_bos,
-@@ -363,6 +548,21 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+@@ -366,6 +549,21 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
  #endif
     }
  
@@ -860,7 +648,17 @@ index a9e808a..37b1a53 100644
     if (PANVK_DEBUG(TRACE))
        pandecode_next_frame(dev->debug.decode_ctx);
  
-@@ -496,7 +696,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue,
+@@ -482,7 +680,8 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue,
+    }
+ 
+ #if PAN_ARCH == 9
+-   bool overlap = queue->overlap;
++   bool overlap = queue->overlap &&
++                  panvk_live_flag("PANVK_JM_OVERLAP", queue->overlap_on);
+    if (overlap && panvk_overlap_reserve(queue, submit) != VK_SUCCESS)
+       overlap = false;
+ #endif
+@@ -499,7 +698,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue,
           /* Overlap within a command buffer, between batches with no barrier
            * ordering later vertex work after earlier fragment work. */
           const bool eligible = overlap && panvk_overlap_eligible(cmdbuf, batch);
@@ -873,6 +671,17 @@ index a9e808a..37b1a53 100644
              overlap_mode = PANVK_OVERLAP_NEXT;
              bank ^= 1;
           } else {
+@@ -622,7 +825,9 @@ panvk_per_arch(create_gpu_queue)(struct panvk_device *device,
+    }
+ 
+ #if PAN_ARCH == 9
+-   queue->overlap = debug_get_bool_option("PANVK_JM_OVERLAP", false);
++   queue->overlap_on = debug_get_bool_option("PANVK_JM_OVERLAP", false);
++   /* With PANVK_LIVE the overlap can be switched on later: set it up. */
++   queue->overlap = queue->overlap_on || getenv("PANVK_LIVE");
+    if (queue->overlap &&
+        (drmSyncobjCreate(device->drm_fd, DRM_SYNCOBJ_CREATE_SIGNALED,
+                          &queue->vtc_sync) ||
 diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
 index 297b438..11bdb37 100644
 --- a/src/panfrost/vulkan/panvk_device_memory.c

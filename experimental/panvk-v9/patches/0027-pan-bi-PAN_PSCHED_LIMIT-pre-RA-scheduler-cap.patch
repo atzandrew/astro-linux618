@@ -1,0 +1,101 @@
+From c4e2e4413182595e06a4c4b8c775caf89923f020 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Fri, 4 Dec 2026 21:50:10 -0800
+Subject: [PATCH 1/2] pan/bi: PAN_PSCHED_LIMIT caps latency hoisting in the
+ pre-RA scheduler
+
+bi_pressure_schedule lets Valhall hoist input messages for latency as long
+as the pressure stays at or below the block's original peak, so a shader
+that starts high stays high. PAN_PSCHED_LIMIT=N (opt-in, in the shader
+cache key) caps that hoisting at N 32-bit registers.
+
+Heaven DX11 shaders with N=32: spilling position shaders 23 -> 0, varying
+19 -> 3, position/varying cycles -20% / -15% (shader-db over the capture),
+fragment unchanged. FPS unchanged (9.78 / 9.42 vs 9.74 / 9.41): the
+vertex side is not the limit there.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/bifrost/bi_debug.c             | 10 ++++++++++
+ src/panfrost/compiler/bifrost/bi_debug.h             |  1 +
+ src/panfrost/compiler/bifrost/bi_pressure_schedule.c |  7 ++++++-
+ src/panfrost/compiler/pan_compiler.c                 |  3 ++-
+ 4 files changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_debug.c b/src/panfrost/compiler/bifrost/bi_debug.c
+index 959c68d..ce1ac4b 100644
+--- a/src/panfrost/compiler/bifrost/bi_debug.c
++++ b/src/panfrost/compiler/bifrost/bi_debug.c
+@@ -39,6 +39,16 @@ DEBUG_GET_ONCE_FLAGS_OPTION(bifrost_debug, "BIFROST_MESA_DEBUG",
+ unsigned bifrost_debug = 0;
+ 
+ DEBUG_GET_ONCE_BOOL_OPTION(bifrost_late_vectorize, "PAN_LATE_VECTORIZE", false)
++/* EXPERIMENT: PAN_PSCHED_LIMIT=N caps the register pressure (32-bit words)
++ * up to which the Valhall pre-RA scheduler hoists input messages for latency;
++ * 0 (default) keeps the old limit, the block's original peak. */
++DEBUG_GET_ONCE_NUM_OPTION(bifrost_psched_limit, "PAN_PSCHED_LIMIT", 0)
++
++unsigned
++bifrost_psched_limit(void)
++{
++   return MIN2(debug_get_option_bifrost_psched_limit(), 63);
++}
+ 
+ bool
+ bifrost_late_vectorize(void)
+diff --git a/src/panfrost/compiler/bifrost/bi_debug.h b/src/panfrost/compiler/bifrost/bi_debug.h
+index 6555ecf..f6540c7 100644
+--- a/src/panfrost/compiler/bifrost/bi_debug.h
++++ b/src/panfrost/compiler/bifrost/bi_debug.h
+@@ -43,6 +43,7 @@ bool bifrost_want_debug_info(void);
+ /* PAN_LATE_VECTORIZE=1: run the UBO load vectoriser a second time after the
+  * late optimisation loop. Off by default. */
+ bool bifrost_late_vectorize(void);
++unsigned bifrost_psched_limit(void);
+ 
+ #ifdef __cplusplus
+ } /* extern C */
+diff --git a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+index c79284f..963189d 100644
+--- a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
++++ b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+@@ -7,6 +7,7 @@
+ 
+ #include "util/dag.h"
+ #include "compiler.h"
++#include "bi_debug.h"
+ 
+ struct sched_ctx {
+    /* Dependency graph */
+@@ -311,9 +312,13 @@ pressure_schedule_block(bi_context *ctx, bi_block *block, struct sched_ctx *s)
+    struct sched_node **schedule = calloc(nr_ins, sizeof(struct sched_node *));
+    nr_ins = 0;
+ 
++   signed limit = orig_max_pressure;
++   if (ctx->arch >= 9 && bifrost_psched_limit())
++      limit = MIN2(limit, (signed)bifrost_psched_limit());
++
+    while (!list_is_empty(&s->dag->heads)) {
+       struct sched_node *node =
+-         choose_instr(s, pressure, orig_max_pressure, ctx->arch >= 9);
++         choose_instr(s, pressure, limit, ctx->arch >= 9);
+       pressure += calculate_pressure_delta(node->instr, s->live);
+       max_pressure = MAX2(pressure, max_pressure);
+       dag_prune_head(s->dag, &node->dag);
+diff --git a/src/panfrost/compiler/pan_compiler.c b/src/panfrost/compiler/pan_compiler.c
+index f611d43..7142b14 100644
+--- a/src/panfrost/compiler/pan_compiler.c
++++ b/src/panfrost/compiler/pan_compiler.c
+@@ -108,7 +108,8 @@ pan_get_compiler_flags(unsigned arch)
+       /* PAN_LATE_VECTORIZE changes the code too. Bit 29 is only shared with
+        * the Kraid flag bits, which this build (no Rust) never sets. */
+       return bi_flags | (use_kraid << 18) | (kraid_flags << 22) |
+-             (bifrost_late_vectorize() ? (1u << 29) : 0);
++             (bifrost_late_vectorize() ? (1u << 29) : 0) |
++             (bifrost_psched_limit() << 23); /* bits 23-28, Kraid unused */
+    } else {
+       return midgard_get_compiler_flags();
+    }
+-- 
+2.56.1
+
