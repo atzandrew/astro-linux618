@@ -327,6 +327,17 @@ Linux 1920x1080): **score 421**, but most scenes sit at ~500 fps, a presentation
 `terrain` (ALU-heavy fragment shaders) is 1.7x faster on ARM: a compiler/fragment-rate
 question for Mesa's compiler, which PanVK shares. Linux to be repeated at 1080x2009.
 
+Counters for `terrain` on ARM (2026-12-05 09:21 PST, 748 MHz, 79 fps, 8 s window,
+`data/hwc-glm-terrain.csv`), per frame: GPU active 8.97 Mcycles (12.0 ms, so the GPU is
+~95% busy), 11.4 Mpixels (about 5 full-window passes), 15.7 M fragment threads,
+arithmetic issue 16.8 Mcycles, texture filtering 17.8 Mcycles. Window means: execution
+core 96%, **texture unit 52%, arithmetic unit 37%**, varying 16%, load/store 4%. So
+ARM's `terrain` is closer to texture-bound than ALU-bound, which weakens the
+"compiler" reading. On Linux, compare the same counters (panfrost perfcnt): if Mesa's
+arithmetic issue cycles per frame are much higher, it is the compiler; if texture
+filtering cycles are, it is sampling (formats, filtering, AFBC on the inputs).
+The Android surface here is RGB565 (glmark2's default config); Linux used RGBA8888.
+
 Khronos Vulkan-Samples performance samples on ARM's driver (default settings, FIFO so
 ~60 fps where light; `hwc-summary.py android arm1 khr`; fps 0.0 = completion line not
 seen within the runner's wait, counters still valid but not normalised per frame):
@@ -437,8 +448,9 @@ Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
   remaining gaps are shadow/depth and Sponza. The job capture gives concrete leads: JM
   compute never sets `allow_merging_workgroups`; ARM writes shadow depth, every RGBA8
   target and the swapchain as AFBC.
-- **Compiler**: glmark2 `terrain` (ALU-heavy fragment shaders) runs 1.7x faster on ARM's
-  GLES, which points at code quality in Mesa's Valhall compiler (shared with PanVK).
+- **Compiler or texturing**: glmark2 `terrain` runs 1.7x faster on ARM's
+  GLES. ARM's counters show it texture-heavy (texture 52%, arithmetic 37%), so this is
+  either Mesa's Valhall compiler or texture sampling; the Linux counters will decide.
 - **Heaven itself could not be run on Android** (table above), so there is no direct
   DX11 number for ARM's driver on this phone.
 
