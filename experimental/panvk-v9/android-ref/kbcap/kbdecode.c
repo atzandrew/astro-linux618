@@ -6,6 +6,10 @@
  * decoded with pandecode_jc (Valhall v9 for GPU_ID 0x90930000, the Mali-G57) and
  * shaders are disassembled with pan_disassemble. Output: pandecode's dump file
  * (PANDECODE_DUMP_FILE, default ./pandecode.dump.N).
+ * KBDECODE_EXEC_FILL=1: ARM's driver keeps shader code in the GPU-only exec zone
+ * (0x7f00000000) and unmaps the CPU view long before the captured frame, so kbcap never
+ * sees it. This injects 256 MiB of zeros there so descriptors still decode (shader
+ * disassembly is switched off then).
  * Built on Hydra against the PanVK build tree (see build-kbdecode.sh).
  */
 #include <stdbool.h>
@@ -27,7 +31,13 @@ int main(int argc, char **argv) {
     char path[1024];
 
     struct pandecode_context *ctx = pandecode_create_context(false);
-    pandecode_set_disassemble(ctx, pan_disassemble);
+    bool exec_fill = getenv("KBDECODE_EXEC_FILL") != NULL;
+    if (exec_fill) {
+        unsigned sz = 256u << 20;
+        pandecode_inject_mmap(ctx, 0x7f00000000ull, calloc(1, sz), sz, "exec-zone-zeros");
+    } else {
+        pandecode_set_disassemble(ctx, pan_disassemble);
+    }
 
     snprintf(path, sizeof path, "%s.mem", argv[1]);
     FILE *f = fopen(path, "rb");

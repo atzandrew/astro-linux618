@@ -4,6 +4,8 @@
 # screen, start the APK (same args as android-vks.sh), sample 12 s from 6 s in, wait for
 # the run to end, screen off. Results: ~/Build/aref/android/hwc-TAG-<sample>.csv (+ .res).
 set -u
+# adb calls time out so a dropped USB link cannot hang the batch (2026-12-05).
+adb() { timeout 60 /usr/bin/adb "$@"; }
 TAG=$1; shift
 SAMPLES=${*:-deferred hdr bloom ssao shadowmappingcascade indirectdraw instancing computeparticles gltfscenerendering pbrtexture}
 OUT=~/Build/aref/android; mkdir -p $OUT

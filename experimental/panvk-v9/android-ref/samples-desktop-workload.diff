@@ -1,0 +1,74 @@
+diff --git a/examples/computeparticles/computeparticles.cpp b/examples/computeparticles/computeparticles.cpp
+index 38445a8..c874a80 100644
+--- a/examples/computeparticles/computeparticles.cpp
++++ b/examples/computeparticles/computeparticles.cpp
+@@ -13,7 +13,7 @@
+ 
+ #include "vulkanexamplebase.h"
+ 
+-#if defined(__ANDROID__)
++#if 0 /* aref: desktop workload on Android too */
+ // Lower particle count on Android for performance reasons
+ #define PARTICLE_COUNT 128 * 1024
+ #else
+diff --git a/examples/indirectdraw/indirectdraw.cpp b/examples/indirectdraw/indirectdraw.cpp
+index b56c151..4d0d745 100644
+--- a/examples/indirectdraw/indirectdraw.cpp
++++ b/examples/indirectdraw/indirectdraw.cpp
+@@ -23,7 +23,7 @@
+ #include "VulkanglTFModel.h"
+ 
+ // Number of instances per object
+-#if defined(__ANDROID__)
++#if 0 /* aref: desktop workload on Android too */
+ #define OBJECT_INSTANCE_COUNT 1024
+ // Circular range of plant distribution
+ #define PLANT_RADIUS 20.0f
+diff --git a/examples/instancing/instancing.cpp b/examples/instancing/instancing.cpp
+index 0cdc9f0..ba041bc 100644
+--- a/examples/instancing/instancing.cpp
++++ b/examples/instancing/instancing.cpp
+@@ -9,7 +9,7 @@
+ #include "vulkanexamplebase.h"
+ #include "VulkanglTFModel.h"
+ 
+-#if defined(__ANDROID__)
++#if 0 /* aref: desktop workload on Android too */
+ #define INSTANCE_COUNT 4096
+ #else
+ #define INSTANCE_COUNT 8192
+diff --git a/examples/shadowmappingcascade/shadowmappingcascade.cpp b/examples/shadowmappingcascade/shadowmappingcascade.cpp
+index 0a8f1af..66a51fd 100644
+--- a/examples/shadowmappingcascade/shadowmappingcascade.cpp
++++ b/examples/shadowmappingcascade/shadowmappingcascade.cpp
+@@ -18,7 +18,7 @@
+ #include "vulkanexamplebase.h"
+ #include "VulkanglTFModel.h"
+ 
+-#if defined(__ANDROID__)
++#if 0 /* aref: desktop workload on Android too */
+ #define SHADOWMAP_DIM 2048
+ #else
+ #define SHADOWMAP_DIM 4096
+diff --git a/examples/ssao/ssao.cpp b/examples/ssao/ssao.cpp
+index 5bae91a..13f1163 100644
+--- a/examples/ssao/ssao.cpp
++++ b/examples/ssao/ssao.cpp
+@@ -13,7 +13,7 @@
+ #define SSAO_RADIUS 0.3f
+ 
+ // We use a smaller noise kernel size on Android due to lower computational power
+-#if defined(__ANDROID__)
++#if 0 /* aref: desktop workload on Android too */
+ #define SSAO_NOISE_DIM 4
+ #else
+ #define SSAO_NOISE_DIM 8
+@@ -231,7 +231,7 @@ public:
+ 	void prepareOffscreenFramebuffers()
+ 	{
+ 		// Attachments
+-#if defined(__ANDROID__)
++#if 0 /* aref: desktop workload on Android too */
+ 		const uint32_t ssaoWidth = width / 2;
+ 		const uint32_t ssaoHeight = height / 2;
+ #else

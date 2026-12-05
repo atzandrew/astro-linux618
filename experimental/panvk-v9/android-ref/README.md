@@ -256,13 +256,44 @@ hardware, HWC composition):
 | shadowmappingcascade | 18.6 | 29.4 | 45% | 17.7 | 70.9 | **4.0** |
 | indirectdraw | 7.6 | 7.6 | 71% | 113 | 374 | (different path: ARM has no multiDrawIndirect) |
 
+**Correction (2026-12-05 08:25 PST): the last five rows are not like for like.** These
+samples do less work when built for Android (`#if defined(__ANDROID__)` in the sample
+source), so ARM ran a lighter workload than PanVK did on Linux:
+
+| Sample | Android build | Linux build |
+|---|---|---|
+| instancing | 4096 instances | 8192 |
+| ssao | SSAO pass at half resolution (1170x540, seen in the kbcap capture), 4x4 noise | full resolution, 8x8 noise |
+| computeparticles | 128k particles | 256k |
+| shadowmappingcascade | 2048² cascades | 4096² (4x the texels) |
+| indirectdraw | 1024 instances per object | 2048 |
+
+hdr, bloom and pbrtexture have no Android branch. deferred's only changes the camera
+start, and gltfscenerendering's only changes asset loading, so those five rows stand.
+The five are rebuilt with the desktop workload (`samples-desktop-workload.diff`) and
+re-measured below.
+
+Re-measured with the desktop workload (2026-12-05 08:38-08:42 PST, 748 MHz pinned,
+`android-hwc.sh dwl`; data `data/hwc-dwl-*`):
+
+| Sample | ARM fps, 748 MHz | ARM GPU load | ARM GPU ms/frame (counters) | was (Android workload) | PanVK ms/frame (Linux) | PanVK / ARM |
+|---|---|---|---|---|---|---|
+| ssao | 8.2 | 78% | 95.2 | 37.1 | 109.8 | **1.15** |
+| instancing | 25.4 | 33% | 12.8 | 7.1 | 18.8 | 1.47 |
+| computeparticles | 23.0 | 49% | 21.5 | 9.6 | 32.0 | 1.49 |
+| shadowmappingcascade | 15.7 | 62% | 39.4 | 17.7 | 70.9 | **1.80** |
+| indirectdraw | - | 0.3% | - | 113 | 374 | no valid run: GPU almost idle for 12 s and no result after 60 s; stays excluded |
+
+**Corrected picture: across all nine like-for-like samples PanVK needs 1.04-1.82x ARM's
+GPU time per frame**, not 2.5-4x.
+
 The PanVK column is the Linux frame time, which equals GPU time only if PanVK kept the
 GPU fully busy there (likely: no vsync on the headless output, CPU cost small). Not yet
 verified; to do after the restore with panfrost's fdinfo/perf counters. If PanVK was
 less than fully busy, its ratios shrink.
 
 Mali counters per frame on ARM's driver (748 MHz; `hwc-summary.py android arm1`;
-fragment cycles are summed over the 4 cores; external = DRAM traffic):
+fragment cycles are summed over the 4 cores; external = DRAM traffic): The instancing, ssao, computeparticles, shadowmappingcascade and indirectdraw rows here are the lighter Android workload; `hwc-summary.py android dwl` gives the desktop-workload rows.
 
 | sample | fps | GPU act Mcy | frag act Mcy | nonfrag act Mcy | tiler act Mcy | ext rd MB | ext wr MB | Mpix | frag thr M | nonfrag thr M | tris k | tex samples M | TE kill % | early ZS kill % | full warp % | exec util % |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -342,7 +373,8 @@ benchmark scenes flatter a driver with TE; Heaven's moving camera would not.
 
 Captured (dumps in `~/Build/aref/kbcap/<sample>/` on LivingWall, 70-170 MB per submit,
 not in git): computeparticles (8 submits), shadowmappingcascade (12), ssao, instancing,
-deferred, gltfscenerendering (3 each). Decoded so far:
+deferred, gltfscenerendering (3 each). All of these were captured with the Android-workload
+builds (see the correction above). Decoded so far:
 
 - **computeparticles**, the particle simulation dispatch (256x1x1 x 512 workgroups):
   `Task axis: X`, `Task increment: 1`, **`Allow merging workgroups: true`**, WLS 0.
@@ -359,6 +391,20 @@ deferred, gltfscenerendering (3 each). Decoded so far:
   heap chunk 2 MiB, dynamic partitioning. To check against PanVK's descriptors for the
   same sample (`PANVK_FB_LOG` / trace) after the restore: is our shadow map AFBC
   (Mesa supports AFBC for Z32F, `pan_afbc.h:598`), and which hierarchy mask we pick.
+- **ssao, deferred, gltfscenerendering, instancing** (decoded 2026-12-05 morning; summary
+  per fragment job from `kbdecode` + an awk filter): every RGBA8 offscreen colour target
+  is written **AFBC Tiled**, and the swapchain image is written **AFBC** (the display's
+  non-tiled AFBC). That includes ssao's R8 SSAO/blur targets (internal RGBA8, written as R8
+  AFBC). The only non-AFBC targets are formats AFBC cannot hold: ssao's RGBA32F position
+  buffer is RAW128 **Tiled U-Interleaved**, and deferred has two Tiled U-Interleaved
+  G-buffer targets. All passes use effective tile size 256 and hierarchy mask 0xAA. Each
+  frame also has small 1x2/2x2/14x2 fragment jobs with writes off; their purpose is not
+  identified. instancing draws through 3 Malloc-vertex (IDVS) jobs, with nothing unusual.
+  ARM keeps shader code in the GPU-only exec zone (0x7f00000000) and unmaps the CPU view
+  well before frame 600, so these dumps have no shader binaries
+  (`KBDECODE_EXEC_FILL=1` decodes the descriptors anyway). To check on Linux: does PanVK
+  pick AFBC for the same targets, and is the Wayland swapchain linear (it is not AFBC
+  unless the compositor negotiates the modifier)?
 
 ### Heaven DX11 on Android: did not run
 
@@ -375,7 +421,7 @@ memory mapping), not in ARM's GPU driver. Not pursued: it would not tell us anyt
 about GPU drivers. (An earlier guess in this session that ARM's missing features were the
 cause was wrong: the first attempts ran without DXVK installed at all.)
 
-## Conclusion (provisional, 2026-12-05 early morning)
+## Conclusion (provisional; corrected 2026-12-05 08:45 PST)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
 
@@ -384,17 +430,19 @@ Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
   the bulk of Heaven's frame there is limited driver headroom left, on the order of
   10-30%, most likely in bandwidth (AFBC on more targets, TE) and compiler quality
   rather than job handling.
-- **Specific features are 2.5-4x behind** (the "one workload type" case): compute
-  dispatch (`computeparticles` 3.3x), depth-only/shadow passes (`shadowmappingcascade`
-  4.0x), instancing/vertex (`instancing` 2.65x), SSAO (2.96x), Sponza (1.8x). The job
-  capture gives the first concrete leads: JM compute never sets
-  `allow_merging_workgroups`; ARM writes shadow depth as AFBC.
+- **No workload type is far behind** (corrected 2026-12-05 morning; the overnight
+  version said 2.5-4x, but the Android builds of those samples ran a lighter workload).
+  Like for like: SSAO 1.15x, instancing 1.47x, compute (`computeparticles`) 1.49x,
+  depth-only/shadow passes (`shadowmappingcascade`) 1.80x, Sponza 1.82x. The largest
+  remaining gaps are shadow/depth and Sponza. The job capture gives concrete leads: JM
+  compute never sets `allow_merging_workgroups`; ARM writes shadow depth, every RGBA8
+  target and the swapchain as AFBC.
 - **Compiler**: glmark2 `terrain` (ALU-heavy fragment shaders) runs 1.7x faster on ARM's
   GLES, which points at code quality in Mesa's Valhall compiler (shared with PanVK).
 - **Heaven itself could not be run on Android** (table above), so there is no direct
   DX11 number for ARM's driver on this phone.
 
-Caveat that can flip the large ratios: the PanVK column assumes the GPU was fully busy
+Caveat that can shrink the ratios further: the PanVK column assumes the GPU was fully busy
 on Linux. That and the items below are the first jobs after the restore.
 
 ## After the restore (Linux side, to complete the comparison)
