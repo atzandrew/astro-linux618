@@ -1717,3 +1717,15 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   ran on llvmpipe and timed out).
 - `qfps.sh restore2`: **11.18 fps** (sd 1.26), DXVK 3.2 on PanVK v9; before the switch
   10.80/10.99. 2 job faults at the 75 s cap kill, as in earlier capped runs.
+
+## 2026-12-05 — Linux counters (pfcnt) and the tiler batch budget fix
+
+- `android-ref/pfcnt/`: Mali-G57 hardware counters on panfrost (perfcnt ioctls, HWCPipe's
+  G57 counter map); per-frame comparison with the Android runs (`compare.py`).
+- Findings: Mesa issues 3-8x ARM's CVT-pipe instructions in every sample (compiler);
+  PanVK's tiler batch budget split instancing's and Sponza's pass in two every frame.
+- Mesa `5bffe19`: budget = whole tiler heap VA, heap VA 512 MiB. Instancing 54.7 -> 59.4 fps,
+  Sponza 58.8 -> 66.2, Heaven quick FPS 11.15 -> 11.35 (3 each). On the Astro:
+  `/var/tmp/panvk-v9` is now a symlink to `panvk-v9-tb` (new); `panvk-v9-base` is the
+  previous build, `panvk-v9-hm` a test build (hierarchy-mask knob, superseded by the
+  existing `PANVK_TILER_HMASK`).

@@ -539,6 +539,23 @@ Findings:
    1.44x (was 1.66x). Heaven +4% is within one run's noise (sd ~1.2 fps per window).
    Turning the budget off risks a heap overflow on heavier frames; a fix would make the
    estimate tighter or let the heap grow (panfrost heap BOs grow on fault).
+
+   **Fixed (Mesa 5bffe19, 2026-12-05 13:20 PST)**: the heap already grows on fault
+   (`ALLOC_ON_FAULT`, 2 MiB steps, as ARM's per-submission heap), so the budget is now the
+   whole heap VA (estimate unchanged, still pessimistic) and the heap VA is 512 MiB
+   (only used memory is committed). Instancing renders one batch per pass, like ARM
+   (FB log: 291 passes, 291 batches). Old → new build, same session, 0 faults during runs:
+
+   | | old | new |
+   |---|---|---|
+   | instancing fps / frag ms | 54.7 / 7.23 | **59.4 / 5.36** |
+   | Sponza fps / frag ms | 58.8 / 12.85 | **66.2 / 11.14** |
+   | other 7 Sascha samples | | unchanged (computeparticles 28.5 once, repeats 32.0 / 31.2 vs 32.0 / 32.0) |
+   | Heaven quick FPS (alternated) | 11.17, 11.14, 11.15 | **11.47, 11.38, 11.21** (+1.8%) |
+
+   The faults in the Heaven session (17) all fall at a run's cap kill, on both builds, at
+   the same object as this morning's teardown fault (VA shifted by the 256 MiB the heap
+   grew), outside the tiler heap.
 3. The shadow pass (1.72x) is neither of these alone: same descriptors as ARM (section
    above), not split, same static shader cost; its counters show the extra CVT work and
    4x texture-filter stalls.
