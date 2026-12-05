@@ -432,7 +432,46 @@ memory mapping), not in ARM's GPU driver. Not pursued: it would not tell us anyt
 about GPU drivers. (An earlier guess in this session that ARM's missing features were the
 cause was wrong: the first attempts ran without DXVK installed at all.)
 
-## Conclusion (provisional; corrected 2026-12-05 08:45 PST)
+## Linux GPU busy time, measured (2026-12-05 11:40 PST, fresh root)
+
+`vks-busy.sh lin2`: the same Sascha build settings as the Linux baseline (desktop
+workload; rebuilt on Hydra in a trixie container, `4415c09`), 2340x1080, GPU pinned at
+748 MHz, panfrost fdinfo (`profiling=1`) per engine, window 14-2 s before exit
+(`data/linux-busy/`). ARM per queue: "Fragment queue active cycles" and "Non-fragment
+queue active cycles" / 748 MHz from the same counter runs as above (arm1, or dwl for
+the five corrected samples). All ms per frame:
+
+| Sample | ARM GPU | ARM frag queue | ARM non-frag queue | PanVK frag | PanVK vertex/tiler/compute | PanVK frame | **frag PanVK/ARM** | non-frag PanVK/ARM | (PanVK frag+vt) / ARM GPU |
+|---|---|---|---|---|---|---|---|---|---|
+| hdr | 30.2 | 30.0 | 0.1 | 30.2 | 0.5 | 31.0 | **1.01** | - | 1.02 |
+| pbrtexture | 4.9 | 4.4 | 0.5 | 4.9 | 1.1 | 6.5 | **1.11** | 2.1 | 1.21 |
+| ssao | 95.2 | 93.5 | 1.7 | 105.4 | 2.6 | 108.2 | **1.13** | 1.5 | 1.13 |
+| deferred | 18.3 | 16.3 | 2.1 | 18.5 | 3.7 | 22.4 | **1.14** | 1.8 | 1.21 |
+| bloom | 4.8 | 4.5 | 0.6 | 5.3 | 1.0 | 7.0 | **1.19** | 1.7 | 1.32 |
+| computeparticles | 21.5 | 13.6 | 7.9 | 21.3 | 11.6 | 31.2 | **1.57** | 1.47 | 1.53 |
+| instancing | 12.8 | 4.5 | 8.3 | 7.2 | 10.6 | 18.3 | **1.59** | 1.27 | 1.38 |
+| gltfscenerendering | 9.5 | 7.7 | 1.9 | 12.8 | 3.5 | 16.9 | **1.66** | 1.8 | 1.71 |
+| shadowmappingcascade | 39.4 | 38.4 | 2.5 | 66.1 | 3.4 | 70.0 | **1.72** | 1.4 | 1.77 |
+
+Reading:
+
+- **Neither driver overlaps fragment and non-fragment work much.** ARM's two queues add
+  up to its GPU active time (e.g. instancing 4.5 + 8.3 = 12.8). PanVK's two engines add up
+  to within 0.3-1.7 ms of its frame time. So the GPU is essentially always busy on Linux,
+  and the earlier frame-rate column was only slightly pessimistic.
+- **Fragment work**: parity to 1.2x in hdr, pbrtexture, ssao, deferred and bloom;
+  **1.6-1.7x** in the shadow depth passes (26.7 ms/frame lost, the largest single item),
+  Sponza, instancing and the particles' point sprites. That fits the capture leads:
+  ARM writes depth (and colour) as AFBC, and its effective tile size and tiler hierarchy
+  may differ from ours.
+- **Vertex/tiler/compute work** is 1.3-2x slower almost everywhere. It is small in most
+  frames but matters in instancing (+2.3 ms) and computeparticles (+3.7 ms; candidate:
+  `allow_merging_workgroups` in the JM dispatch).
+- Caveat: panfrost's fdinfo time runs from job submission to the hardware until
+  completion, so a job waiting in the second job slot is counted as busy. That can
+  inflate PanVK's numbers a little; hdr (30.2 vs 30.0) suggests the effect is small.
+
+## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
 
@@ -454,15 +493,15 @@ Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
 - **Heaven itself could not be run on Android** (table above), so there is no direct
   DX11 number for ARM's driver on this phone.
 
-Caveat that can shrink the ratios further: the PanVK column assumes the GPU was fully busy
-on Linux. That and the items below are the first jobs after the restore.
+The busy-time measurement (section above) confirms these ratios: the GPU is fully
+busy on Linux. Split per queue, the clearest targets are **fragment work in depth-only
+passes and Sponza (1.7x)** and the vertex/tiler/compute queue (1.3-2x).
 
 ## After the restore (Linux side, to complete the comparison)
 
-1. Rerun the 10 Sascha samples at 2340x1080 with panfrost fdinfo (`profiling=1`) and
-   GPU perf counters, to get PanVK's GPU-busy time per frame (not just frame time), and
-   the same counters as `hwc-summary.py` (panfrost perfcnt blocks are the same
-   hardware counters).
+1. ~~GPU busy time per frame on Linux~~ done (2026-12-05, section above). Still open:
+   the same hardware counters as `hwc-summary.py` on panfrost (perfcnt), to split the
+   fragment gap into bandwidth, texture and ALU.
 2. `PANVK_FB_LOG`/trace for `shadowmappingcascade` and `computeparticles`: compare
    AFBC on the shadow map, hierarchy mask, compute task split and merging with the
    captured ARM descriptors (`kbdecode` output on Hydra in `~/Build/panvk-v9/kbcap/`).
