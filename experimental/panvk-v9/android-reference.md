@@ -36,8 +36,15 @@ blobs live in its `vendor` partition) before relying on it.
 | **C** | ARM's blob on Linux: kbase kernel driver + Android `libGLES_mali.so`/Vulkan via libhybris | none to data | high (kbase port to 6.18, libhybris Vulkan) | good, but a lot of engineering before the first number |
 | **D** | Look up published numbers for Dimensity 800 / G57 MC4 (GFXBench, 3DMark Wild Life) | none | low | weak: different workloads, can't run them on our stack |
 
-Recommendation: **D now** (an hour, gives a rough ceiling), **A if a phone can be had**,
-B only with a verified backup and restore rehearsal (see below), C not unless the others fail.
+Recommendation: **D now** (an hour, gives a rough ceiling), then **B** (user decision
+2026-12-05: losing `userdata` to Android is acceptable, the Linux side gets restored
+afterwards), with a verified off-device backup first. A if a second phone turns up, C not
+unless the others fail.
+
+Expect stock Android to format `userdata` without asking: a device launched on Android 11
+normally uses metadata encryption, so it would "decrypt" our plain ext4 with its old key
+from `metadata`, see garbage and format a `formattable` partition (not yet confirmed from
+the stock fstab, which is in `vendor_boot` / `vendor` in the P0 backup).
 
 ## What to run (same workload on both drivers)
 
@@ -80,12 +87,15 @@ The comparison must use workloads that run on Android *and* on our Linux stack:
 - ARM much further ahead on one workload type only: a specific feature gap (e.g. a fast path
   we lack: transaction elimination, AFBC on more formats, blend or tiler modes).
 
-## Option B procedure (only if chosen; nothing here has been done)
+## Option B procedure (chosen 2026-12-05; nothing here has been done yet)
 
 1. Off-device image of the Linux root: from a running Linux, `tar` the whole filesystem
-   (~33 GB used) to Hydra/Monolith over the LAN, plus `sfdisk`/GPT dumps and the current
-   `boot_a`/`dtbo_a`/`vendor_boot_a`. Verify the archive (list + checksums) **on the other
-   machine** before touching the phone.
+   (~33 GB used, numeric owners, xattrs/ACLs, excluding /proc /sys /dev /run /tmp) to
+   Hydra/Monolith over the LAN, plus `sfdisk`/GPT dumps and the current
+   `boot_a`/`dtbo_a`/`vendor_boot_a`. `/var/tmp` (drivers, Wine prefixes, Heaven, the GFXR
+   captures, the run ledger, d3-mobile with the user's game files) is in it; game files
+   stay on Hydra/Monolith only, never in a repo. Verify the archive (list + checksums)
+   **on the other machine** before touching the phone.
 2. Rehearse the restore path on paper: boot what? Our initramfs can mount and unpack onto a
    fresh ext4 `userdata`; confirm it has the tools (mkfs.ext4, tar, network) first.
 3. Switch to slot b (stock) with mtkclient or the bootloader control block; let Android
