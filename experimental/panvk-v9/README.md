@@ -571,6 +571,38 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     why the handles are not constant (DXVK dynamic UBOs? panvk's dynamic
     buffer lowering?) and whether uniform-offset loads can be pushed or at
     least turned into one load per warp. Needs builds (Hydra).
+  - Correction to the above, same dump, NIR side: those 13 loads have
+    **constant handles and offsets** (cb0-cb4 = set 1 bindings 7-11, vec3/
+    vec4 at 0x0-0x70). The push pass did run: the shader already has 10
+    vec3 cbuffer loads pushed (31 words, budget 32 exhausted); the 13
+    `LD_PKA` are the overflow. `PANVK_UBO_PUSH=64` pushes most of them and
+    FPS does not move, so the fragment LS estimate is not the limiter.
+  - **Vertex/tiler load is as large as fragment**: serialized per frame
+    38.7 ms vtc vs 37.4 ms frag (600x800 profile). The forward pass alone:
+    761 draws, **2.02 M vertices per frame** (indexed count x instances),
+    one 78-instruction VS (8 cycles, 23 regs) for nearly all of it; JM v9
+    uses IDVS (MALLOC_VERTEX_JOB). So DX11 Heaven is geometry-heavy: the
+    vertex shader (LS-bound too: cbuffer matrices), the tiler, and the
+    varying traffic are the next things to look at, not only fragment
+    shaders. `vs.py`-style per-pass vertex counts: `/var/tmp/dxprof/vs.py`
+    on the Astro (copy in `bench/prof/pass-vertex-stats.py`).
+  - Shader dump, vertex side (IDVS splits each VS into POSITION and VARYING
+    shaders; 178 of each): **every common position shader is LS-bound.**
+    The forward pass's one (44 variants): A 1.06 cycles vs LS 8.0; its LS
+    work is 2 attribute loads, 3 `LD_PKA.i128` at a register offset (the
+    per-instance matrix rows, offset from the instance index) and the
+    position store. A skinned/instanced one (17 variants): 62 registers
+    (50% occupancy), LS 40, eleven dynamic-offset `LD_PKA.i128` plus
+    `STORE.tl` / `.force` to thread-local storage: **register spills**
+    (5 spills / 15 fills, 64-byte stack; the NIR has no scratch arrays).
+    The scheduler issues all the matrix loads up front, which pushes the
+    position-only shader to 62 registers. Varying shaders: LS 17 for the
+    larger ones. Ideas: pressure-aware pre-RA scheduling so such shaders
+    fit in 32 registers without spilling (2x occupancy, no TLS traffic);
+    check whether warp-uniform instance-matrix loads can take a cheaper
+    path; the compiler's `PAN_LATE_VECTORIZE` (off by default).
+  - Overlap at true 1280x720: 9.74 / 9.41 FPS, identical to off (and 2 more
+    fault-free overlap runs, 6 in total today).
   - State at 12:15: Hydra still offline since 09:35, so nothing rebuilt
     since 09:06. The Astro runs a debug build of the working tree (debug
     hooks incl. the new memory log, `PANVK_BC_EMUL_ALL`, overlap
