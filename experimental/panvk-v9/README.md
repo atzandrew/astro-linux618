@@ -603,6 +603,7 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     path; the compiler's `PAN_LATE_VECTORIZE` (off by default).
   - Overlap at true 1280x720: 9.74 / 9.41 FPS, identical to off (and 2 more
     fault-free overlap runs, 6 in total today).
+  - `PAN_LATE_VECTORIZE=true`: 9.76 / 9.29 FPS, noise.
   - State at 12:15: Hydra still offline since 09:35, so nothing rebuilt
     since 09:06. The Astro runs a debug build of the working tree (debug
     hooks incl. the new memory log, `PANVK_BC_EMUL_ALL`, overlap
@@ -611,6 +612,59 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     to 0.
   - Hydra dropped off the LAN at 09:35 (no route to host); work continued
     over direct ssh to the Astro, no builds possible meanwhile.
+
+- 2026-12-04 18:30-19:00 (Hydra back): **pre-RA scheduler pressure cap.**
+  `bi_pressure_schedule` hoists input messages (loads) for latency as long
+  as pressure stays at or below the block's *original* peak, so a shader
+  that starts at 62 registers stays there. New experiment switch
+  `PAN_PSCHED_LIMIT=N` (Mesa working tree, in the shader-cache key) caps
+  that hoisting at N. Stats over ~560 DX11 shaders (130 s, cache off):
+
+  | limit | spilling POSITION | spilling VARYING | sum LS POS / VAR | FRAGMENT LS |
+  |---|---|---|---|---|
+  | old | 23 | 19 | 1917 / 3484 | 427 |
+  | 32 | **0** | **3** | **1459 / 2569** | 451 |
+  | 28 | 0 | 8 | 1491 / 2642 | 451 |
+
+  Shaders above 32 registers barely change (22-23 POSITION, 67 VARYING).
+  **FPS with 32: 9.78 / 9.42 vs 9.74 / 9.41: no gain.** Consistent with the
+  fragment engine being the saturated one (100% vs vtc 86%): every
+  vertex-side or submission-side change today lands on the same pair.
+  Kept as an opt-in switch; next is fragment-side sensitivity
+  (resolution, AFBC).
+- 2026-12-04 19:00-21:00: **The DX11 vertex/tiler cost: pipeline statistics
+  emulation. Fixed, +12-14%.**
+  - Sensitivity at 1280x720 (full runs): 960x540 12.41 / 12.03 FPS (+27%
+    for 56% of the pixels), AFBC off 9.02 / 8.99 (-5%). Fit: ~53 ms of the
+    104 ms frame does not scale with resolution. Serialized per-frame GPU
+    time: vertex/tiler 57 ms (720p) vs 55 ms (540p), fragment 76 vs 50.
+  - `PANVK_OQ_FOLD` (occlusion query writes kept out of batch splits) and
+    `PANVK_DEFER_OQ` changed nothing: the overlap rejection log (`why=` in
+    the FB log S lines) showed every draw batch blocked by a query write and
+    ~1 standalone query-write batch per pass. The DX11 capture
+    (`gfxrecon-convert`) says why: per frame DXVK issues 51
+    Begin/EndQuery, **all on one VK_QUERY_TYPE_PIPELINE_STATISTICS pool**
+    (all 11 counters), plus 51 vkCmdExecuteCommands, 121 barriers, 93
+    vkGetQueryPoolResults, 54 render passes, 3 submits. Even with
+    `PANVK_V9_NO_STATS=1` (feature hidden; DXVK logs it off) the submit
+    pattern and FPS stay the same.
+  - PanVK v9 emulates statistics with a one-thread `panlib_stats_add`
+    compute job **per draw, with a JM barrier**, which stalls the
+    vertex/tiler chain at every draw (~500 draws/frame). Quick FPS (new
+    `dxvk/qfps.sh`, 80 s window via `PANVK_FRAME_PROF`, run-to-run ~0.15):
+    `PANVK_V9_STATS_NO_DRAW=1` (skip it) 10.22 / 10.43 vs 9.08 / 9.13.
+  - **Mesa cbe8058 (patch 0026), default on:** direct draws without
+    tessellation/GS sum their counts on the CPU; EndQuery adds the totals
+    with one job (`raw_only` mode of `panlib_stats_add`).
+    `PANVK_STATS_GPU=1` restores per-draw jobs. CTS
+    `query_pool.statistics_query.*`: 16,182 pass / 2,593 skip, identical
+    per case to the old path. Quick FPS 10.24 / 10.39 vs 9.07; **full run
+    10.86 FPS** (baseline 9.74 / 9.41), 0 GPU faults.
+  - During the second full run the Astro dropped off the network and came
+    up in recovery (21:00); cause not yet known (log pending).
+  - Also tonight: `PAN_PSCHED_LIMIT` (above), shader-db style stats, and an
+    opt-in `PANVK_OQ_FOLD` extension to statistics queries (built, not yet
+    tested) so batches become overlap-eligible.
 
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 

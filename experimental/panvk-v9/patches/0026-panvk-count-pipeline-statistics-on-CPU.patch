@@ -1,0 +1,249 @@
+From cbe8058e1e06e8cea4c6cbbf0f96a0d9d658675e Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Fri, 4 Dec 2026 20:48:58 -0800
+Subject: [PATCH] panvk: count pipeline statistics of direct draws on the CPU
+ (v9 JM)
+
+Every draw inside a pipeline statistics query added a one-thread
+panlib_stats_add compute job to the vertex/tiler chain, with a JM
+barrier, so the chain stalled at each draw. DXVK keeps a statistics
+query open on nearly every pass of Heaven DX11 (51 queries, ~500 draws
+per frame).
+
+For a direct draw without tessellation or a GS the counts are known when
+it is recorded: sum them in the command buffer and add the totals with
+one panlib_stats_add job (new raw_only mode) at vkCmdEndQuery. Indirect,
+tessellated and GS draws keep the per-draw job; both only add, so they
+mix. PANVK_STATS_GPU=1 restores per-draw jobs for everything.
+
+CTS dEQP-VK.query_pool.statistics_query.*: 16182 pass / 2593 skip, same
+per case as before. Heaven DX11 1280x720, 80 s window: 10.24 / 10.39 FPS
+vs 9.07 (+14%), equal to skipping the statistics entirely.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/libpan/geometry.cl             |  6 +++
+ src/panfrost/libpan/geometry_helper.h       |  5 +-
+ src/panfrost/vulkan/jm/panvk_cmd_buffer.h   |  4 ++
+ src/panfrost/vulkan/jm/panvk_fb_log.h       | 57 +++++++++++++++++++++
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c  | 24 +++++++++
+ src/panfrost/vulkan/jm/panvk_vX_cmd_query.c | 35 +++++++++++++
+ 6 files changed, 130 insertions(+), 1 deletion(-)
+ create mode 100644 src/panfrost/vulkan/jm/panvk_fb_log.h
+
+diff --git a/src/panfrost/libpan/geometry.cl b/src/panfrost/libpan/geometry.cl
+index b383c88..fdec98d 100644
+--- a/src/panfrost/libpan/geometry.cl
++++ b/src/panfrost/libpan/geometry.cl
+@@ -205,6 +205,12 @@ panlib_stats_inc(uint64_t addr, uint64_t value)
+ KERNEL(1)
+ panlib_stats_add(constant struct panlib_stats_params *a)
+ {
++   if (a->raw_only) {
++      for (uint i = 0; i < PANLIB_STATS; i++)
++         panlib_stats_inc(a->counter[i], a->raw[i]);
++      return;
++   }
++
+    if (a->draw_count && a->draw_index >= *(constant uint *)a->draw_count)
+       return;
+ 
+diff --git a/src/panfrost/libpan/geometry_helper.h b/src/panfrost/libpan/geometry_helper.h
+index 991e092..2160d9b 100644
+--- a/src/panfrost/libpan/geometry_helper.h
++++ b/src/panfrost/libpan/geometry_helper.h
+@@ -91,7 +91,10 @@ struct panlib_stats_params {
+    uint32_t cs_local_size;
+    uint32_t compute;
+    uint32_t draw_index;
+-   uint32_t pad;
++   /* PANVK_STATS_CPU: only add raw[] (counts the driver summed on the CPU
++    * for direct draws) to the counters. */
++   uint32_t raw_only;
++   uint64_t raw[PANLIB_STATS];
+ };
+ 
+ /* Compute jobs of a tessellated draw whose grid comes from the GPU. */
+diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+index a024b7a..0e79b25 100644
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -137,6 +137,10 @@ struct panvk_cmd_buffer {
+          /* Fragment shader invocations are counted with the occlusion
+           * counter of the draws while no occlusion query uses it. */
+          bool owns_oq;
++         /* PANVK_STATS_CPU: counts of direct draws summed on the CPU,
++          * added by one panlib_stats_add job at EndQuery (PANLIB_STATS). */
++         uint64_t cpu[11];
++         bool cpu_dirty;
+       } stats;
+       struct panvk_push_constant_state push_constants;
+       /* PATCH: scratch shared by the batches of this command buffer. The
+diff --git a/src/panfrost/vulkan/jm/panvk_fb_log.h b/src/panfrost/vulkan/jm/panvk_fb_log.h
+new file mode 100644
+index 0000000..44675a8
+--- /dev/null
++++ b/src/panfrost/vulkan/jm/panvk_fb_log.h
+@@ -0,0 +1,57 @@
++/* TEMPORARY DEBUG (Heaven black tiles): PANVK_FB_LOG=<file> appends one line
++ * per CmdBeginRendering ("RP") and one per fragment batch ("FB"), at record
++ * time. Unbuffered O_APPEND writes keep the order across translation units.
++ * panvk_v9_fb_log_draws counts recorded v9 draws (as the old
++ * PANVK_SKIP_DRAWS hook did), to place batches within a replayed frame. */
++#ifndef PANVK_FB_LOG_H
++#define PANVK_FB_LOG_H
++
++#include <fcntl.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++static inline int
++panvk_fb_log_fd(void)
++{
++   static int fd = -2;
++   if (fd == -2) {
++      const char *p = getenv("PANVK_FB_LOG");
++      fd = p ? open(p, O_WRONLY | O_CREAT | O_APPEND, 0644) : -1;
++   }
++   return fd;
++}
++
++static inline void __attribute__((format(printf, 1, 2)))
++panvk_fb_log(const char *fmt, ...)
++{
++   int fd = panvk_fb_log_fd();
++   if (fd < 0)
++      return;
++   char buf[2048];
++   va_list ap;
++   va_start(ap, fmt);
++   int n = vsnprintf(buf, sizeof(buf), fmt, ap);
++   va_end(ap);
++   if (n > 0)
++      write(fd, buf, n < (int)sizeof(buf) ? n : (int)sizeof(buf) - 1);
++}
++
++static inline bool
++panvk_dump_draws_match(uint32_t draws)
++{
++   static int inited;
++   static unsigned lo, hi;
++   if (!inited) {
++      const char *r = getenv("PANVK_DUMP_DRAWS");
++      if (!r || sscanf(r, "%u-%u", &lo, &hi) != 2)
++         lo = 1, hi = 0;
++      inited = 1;
++   }
++   return draws >= lo && draws <= hi;
++}
++
++#endif
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 5ca533c..ffd6a7c 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -4231,6 +4231,30 @@ emit_draw_stats_v9(struct panvk_cmd_buffer *cmdbuf,
+                    const struct panvk_draw_data *tess,
+                    const struct panvk_draw_data *gsd)
+ {
++   /* A direct draw without tessellation or GS adds what panlib_stats_add
++    * would, on the CPU; EndQuery adds the sums with one job instead of one
++    * barriered job per draw (DXVK keeps a statistics query open on nearly
++    * every pass: +14% in Heaven DX11). PANVK_STATS_GPU=1: old per-draw jobs. */
++   static int stats_cpu = -1;
++   if (stats_cpu < 0)
++      stats_cpu = pan_env_flag("PANVK_STATS_GPU") == NULL;
++   if (stats_cpu && !api->info.indirect.buffer_dev_addr && !tess && !gsd) {
++      const uint64_t verts =
++         (uint64_t)api->info.vertex.count * api->info.instance.count;
++      const uint64_t prims =
++         (uint64_t)u_decomposed_prims_for_vertices(api->info.prim,
++                                                   api->info.vertex.count) *
++         api->info.instance.count;
++      uint64_t *c = cmdbuf->state.stats.cpu;
++      c[0] += verts;
++      c[1] += prims;
++      c[2] += verts;
++      c[5] += prims;
++      c[6] += prims;
++      cmdbuf->state.stats.cpu_dirty = true;
++      return;
++   }
++
+    struct pan_ptr args = panvk_cmd_alloc_dev_mem(
+       cmdbuf, desc, sizeof(struct panlib_stats_params), 16);
+    if (!args.gpu)
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+index 0f0b901..fc16554 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+@@ -26,6 +26,7 @@
+ #include "panvk_query_pool.h"
+ 
+ #include "libpan.h"
++#include "geometry_helper.h" /* panlib_stats_params (PANVK_STATS_CPU) */
+ 
+ static nir_def *
+ panvk_nir_query_report_dev_addr(nir_builder *b, nir_def *pool_addr,
+@@ -182,6 +183,37 @@ panvk_per_arch(CmdWriteTimestamp2)(VkCommandBuffer commandBuffer,
+    panvk_stub();
+ }
+ 
++#if PAN_ARCH == 9
++/* PANVK_STATS_CPU: add the CPU-summed counts of the active statistics query
++ * with one job in the current batch (after the draws that were counted). */
++static void
++panvk_stats_cpu_flush(struct panvk_cmd_buffer *cmd)
++{
++   if (!cmd->state.stats.cpu_dirty)
++      return;
++   cmd->state.stats.cpu_dirty = false;
++
++   struct pan_ptr args = panvk_cmd_alloc_dev_mem(
++      cmd, desc, sizeof(struct panlib_stats_params), 16);
++   if (!args.gpu)
++      return;
++   struct panlib_stats_params *a = args.cpu;
++   memset(a, 0, sizeof(*a));
++   a->raw_only = 1;
++   for (unsigned i = 0; i < PANLIB_STATS; i++) {
++      a->counter[i] = panvk_v9_stats_counter(cmd, i);
++      a->raw[i] = cmd->state.stats.cpu[i];
++   }
++   memset(cmd->state.stats.cpu, 0, sizeof(cmd->state.stats.cpu));
++
++   struct panvk_precomp_ctx precomp_ctx = panvk_per_arch(precomp_cs)(cmd);
++   panlib_stats_add(&precomp_ctx, panlib_1d(1),
++                    (enum panlib_barrier)(PANLIB_BARRIER_JM_BARRIER |
++                                          PANLIB_BARRIER_JM_SUPPRESS_PREFETCH),
++                    args.gpu);
++}
++#endif
++
+ VKAPI_ATTR void VKAPI_CALL
+ panvk_per_arch(CmdBeginQueryIndexedEXT)(VkCommandBuffer commandBuffer,
+                                         VkQueryPool queryPool, uint32_t query,
+@@ -220,6 +252,8 @@ panvk_per_arch(CmdBeginQueryIndexedEXT)(VkCommandBuffer commandBuffer,
+       }
+       cmd->state.stats.addr = report_addr;
+       cmd->state.stats.mask = pool->vk.pipeline_statistics;
++      memset(cmd->state.stats.cpu, 0, sizeof(cmd->state.stats.cpu));
++      cmd->state.stats.cpu_dirty = false;
+       cmd->state.stats.owns_oq = false;
+       const uint64_t fs = panvk_v9_stats_counter(cmd, 7);
+       if (fs && cmd->state.gfx.occlusion_query.mode ==
+@@ -293,6 +327,7 @@ panvk_per_arch(CmdEndQueryIndexedEXT)(VkCommandBuffer commandBuffer,
+    switch (pool->vk.query_type) {
+ #if PAN_ARCH == 9
+    case VK_QUERY_TYPE_PIPELINE_STATISTICS: {
++      panvk_stats_cpu_flush(cmd);
+       if (cmd->state.stats.owns_oq) {
+          cmd->state.gfx.occlusion_query.ptr = 0;
+          cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_DISABLED;
+-- 
+2.56.1
+

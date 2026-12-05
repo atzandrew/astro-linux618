@@ -1,4 +1,4 @@
-import re, collections, sys
+import re, collections, sys, bisect
 # FB log: RP lines open a pass; FB lines are fragment batches (tagged by draws).
 passes = []          # per pass: dict(area, atts, fbs=[draw tags])
 cur = None
@@ -20,6 +20,7 @@ for p in passes:
     frame_of.append(f)
     if p['fmts'].startswith('b8g8r8a8'):
         f += 1
+pass_d = [p['d'] for p in passes]  # non-decreasing draw tags
 # T lines: batches with frag_us>0 join FB lines in order per tag
 fbq = collections.defaultdict(list)
 for d, pi in fb_tags:
@@ -36,8 +37,8 @@ for l in open('gt.log'):
         unjoined += 1
     else:
         # vtc/compute-only batch: attribute to the pass open at that tag
-        pi = max((i for i, p in enumerate(passes) if p['d'] <= d), default=None)
-        if pi is not None:
+        pi = bisect.bisect_right(pass_d, d) - 1
+        if pi >= 0:
             compute_by_frame[frame_of[pi]] += v
 # per-frame totals and per-pass-slot averages over steady frames
 nframes = max(frame_of) + 1
