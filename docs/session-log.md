@@ -1700,3 +1700,20 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
 - Way back: `mtk w boot_a,dtbo_a linux-boot_a.bin,linux-dtbo_a.bin`, Debian userdata
   image, docs/rootfs-plan.md + docs/desktop.md, `apt install box64`, unpack
   `astro-heaven-20261205.tar` (sha256 `d2674b03…`), `qfps.sh`.
+
+## 2026-12-05 — Back to Linux after the Android reference
+
+- Root rebuilt from gemini-debian (Hydra) instead of the 11-25 image, whose modules
+  (`6.18.58-astro`) did not match `boot-di1`. gemini-debian `00ad8bd`: astro build on the
+  `-di1` modules; kate, chromium, box64, glmark2-es2-wayland, vulkan-tools, mesa-utils
+  added; four stale image checks fixed (astro-console → astro-display, SDDM env prefix,
+  exec bits of astro-display-check/astro-greeter-idle lost by apply-files' 0644);
+  parted/partprobe diverted to `*.disabled` (Plasma needs the package via udisks2; user
+  decision). Image `a2c40f4f…` (8 GiB); user flashed `userdata` only.
+- Boot: SDDM, Wi-Fi 192.168.0.138, usb0 10.15.21.1. Only failed unit: smartmontools.
+- Heaven tar (`d2674b03…`, checksum verified on the way in) unpacked to /var/tmp;
+  `/usr/local/share/vulkan` installed (needed: under Box64 the Vulkan loader ignores
+  `VK_ICD_FILENAMES`, so PanVK is only found through the search path; without it DXVK
+  ran on llvmpipe and timed out).
+- `qfps.sh restore2`: **11.18 fps** (sd 1.26), DXVK 3.2 on PanVK v9; before the switch
+  10.80/10.99. 2 job faults at the 75 s cap kill, as in earlier capped runs.
