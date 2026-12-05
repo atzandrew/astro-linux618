@@ -471,6 +471,36 @@ Reading:
   completion, so a job waiting in the second job slot is counted as busy. That can
   inflate PanVK's numbers a little; hdr (30.2 vs 30.0) suggests the effect is small.
 
+## Shadow pass: PanVK vs ARM descriptors (2026-12-05 12:00 PST)
+
+`shadowmappingcascade` loses the most fragment time (66 vs 38 ms/frame). One cascade's
+fragment job and its draws, from a PanVK trace (`PANVK_DEBUG=trace,sync`, `vks-env.sh`)
+and ARM's kbcap capture, compared field by field (`kbcap/fragjob.awk`, addresses
+stripped):
+
+- **Same on both**: depth D32 written as **AFBC Tiled** with clean-tile writes, stencil
+  not written, depth cleared (`PAN_FB_LOAD_CLEAR`, not preloaded) and stored; effective
+  tile size 256; tiler heap 2 MiB chunks, dynamic partitioning; 11 draws per cascade,
+  each Malloc-vertex (IDVS), depth Lequal with writes, ZS update "Force Late" (the
+  shader discards); textures RGBA8 stored as AFBC (16x16 superblocks, tiled headers,
+  the same YTR share); samplers 8x anisotropic with the same mip modes. All the samples'
+  textures are RGBA8 KTX on both platforms, so BC emulation plays no part.
+- **Different**: tiler hierarchy mask (PanVK 0x1FE at 4096², 0xFF at 2340x1080; ARM
+  0xAA); pixel kill "Force Early" (PanVK) vs "Weak Early" (ARM); the unused colour
+  target (PanVK RAW8 U-interleaved, ARM linear RGBA8; writes off on both); tie-break
+  rule; blend suppress Inf/NaN.
+- **Hierarchy mask tested and ruled out**: `PANVK_HIERARCHY_MASK=0xaa` (debug knob, test
+  build `/var/tmp/panvk-v9-hm`, verified in a trace: all 1200 tiler descriptors 0xAA):
+  shadowmappingcascade 66.08 → 65.93 ms frag/frame, gltfscenerendering 12.77 → 12.79.
+  No effect.
+
+So the pass setup is essentially ARM's. The remaining candidates are the shader code
+(the depth pass FS is one texture fetch + discard; the vertex shaders) and per-tile
+behaviour the descriptors do not show. Next: hardware counters on Linux. Mesa's
+`panquick` has no Mali-G57 layout (`perf/database/hardwarelayout` has G77/G78), so it needs
+one (HWCPipe/libGPUCounters knows the G57) before PanVK's fragment time can be split into
+texture, ALU, load/store and external bandwidth like ARM's.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
