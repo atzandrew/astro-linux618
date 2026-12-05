@@ -89,20 +89,17 @@ The comparison must use workloads that run on Android *and* on our Linux stack:
 
 ## Option B procedure (chosen 2026-12-05; nothing here has been done yet)
 
-1. Off-device image of the Linux root: from a running Linux, `tar` the whole filesystem
-   (~33 GB used, numeric owners, xattrs/ACLs, excluding /proc /sys /dev /run /tmp) to
-   Hydra/Monolith over the LAN, plus `sfdisk`/GPT dumps and the current
-   `boot_a`/`dtbo_a`/`vendor_boot_a`. `/var/tmp` (drivers, Wine prefixes, Heaven, the GFXR
-   captures, the run ledger, d3-mobile with the user's game files) is in it; game files
-   stay on Hydra/Monolith only, never in a repo. Verify the archive (list + checksums)
-   **on the other machine** before touching the phone.
-2. Rehearse the restore path on paper: boot what? Our initramfs can mount and unpack onto a
-   fresh ext4 `userdata`; confirm it has the tools (mkfs.ext4, tar, network) first.
+1. Back up only what Heaven needs (user decision 2026-12-05: the Linux base gets rebuilt
+   the documented way, gemini-debian + docs/desktop.md): one tar of `/var/tmp/{heaven-win,
+   wine-10.0-amd64-wow64,wineprefix-wow64,dxvk-3.2,panvk-v9,panvk-v9-rel,gfxr,
+   kwin-headless-config,*.sh,run-ledger.tsv}` and `/usr/local/share/vulkan/` (~2 GB; the
+   GFXR captures in `gfxr-cap` are optional, 1.9 GB, re-creatable). Box64 is the Debian
+   package (`apt install box64`). Copy to Hydra, check the checksum there.
+2. Restore path, written down before the switch: back to slot a, rebuild the Linux root
+   as on 2026-11-25 (docs/rootfs-plan.md, docs/desktop.md), `apt install box64`, unpack
+   the tar, one Heaven DX11 quick run (`/var/tmp/qfps.sh`) to confirm.
 3. Switch to slot b (stock) with mtkclient or the bootloader control block; let Android
    format `userdata` and set up (no Google account needed). Root with Magisk only if
    counters/clocks need it (patch `boot_b`, keep the stock image).
 4. Measure (section above).
-5. Restore: back to slot a, reformat `userdata` ext4, unpack the archive, boot Linux, verify.
-Expected cost: several hours, mostly copying. Risk: a failed restore means rebuilding the
-rootfs from gemini-debian plus `/var/tmp` work (drivers, Wine, Heaven, captures are
-re-creatable; check nothing unique lives only on the phone first).
+5. Restore as in step 2. The slow part is rebuilding the Linux base, not the Heaven setup.
