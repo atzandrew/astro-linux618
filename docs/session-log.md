@@ -1729,3 +1729,18 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   `/var/tmp/panvk-v9` is now a symlink to `panvk-v9-tb` (new); `panvk-v9-base` is the
   previous build, `panvk-v9-hm` a test build (hierarchy-mask knob, superseded by the
   existing `PANVK_TILER_HMASK`).
+
+## 2026-12-05 — Heaven idle-gap trace (tracing kernel -tr2)
+
+- Kernel `6.18.58-astro-tr2` (event tracing, no function tracer; DTB/initramfs as -di1),
+  `boot-tr2.img` `ecd6b67f…` flashed to boot_a by the user (first attempt did not land:
+  boot_a still hashed as -di1). Modules for both kernels in /lib/modules. Way back:
+  `linux-boot_a.bin` (-di1, `58847af0…`).
+- `android-ref/heaven-trace.sh` + `heaven-gaps.py`: Heaven is GPU-bound (counters 93.8%,
+  slots occupied 97.1%, CPU starvation 0.1%). Step 1's 66% was a window error (loading
+  screens / cap kill). Fragment and vertex/tiler slots never overlap: PanVK JM chains
+  every job on the queue syncobj; overlap is worth at most the 24.8% vertex/tiler share.
+- Kernels lack the `performance` devfreq governor: scripts now pin with `min_freq`; the
+  earlier Sascha data was at 748 MHz anyway (logged clocks).
+- pfcnt: `PFCNT_SERIES=file` per-dump series (rebuilt statically on Hydra, podman).
+

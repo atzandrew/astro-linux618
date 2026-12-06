@@ -14,9 +14,9 @@ OUT=/var/tmp/aref; mkdir -p $OUT
 sudo() { echo "${SUDO_PW:?set SUDO_PW}" | command sudo -S -p "" "$@"; }
 PF=/sys/bus/platform/drivers/panfrost/13000000.gpu/profiling
 G=/sys/class/devfreq/13000000.gpu
-GOV=$(cat $G/governor); MN=$(cat $G/min_freq); MX=$(cat $G/max_freq)
-sudo sh -c "echo 1 > $PF; echo performance > $G/governor"
-trap 'sudo sh -c "echo $GOV > $G/governor; echo $MN > $G/min_freq; echo 0 > $PF"' EXIT
+MINF=$(cat $G/min_freq)
+sudo sh -c "echo 1 > $PF; echo 748000000 > $G/min_freq"
+trap 'sudo sh -c "echo $MINF > $G/min_freq; echo 0 > $PF"' EXIT
 snap() { # pid -> "frag_ns vt_ns" (per DRM client, max over its fds)
   for f in /proc/$1/fdinfo/*; do
     grep -q '^drm-driver:.*panfrost' "$f" 2>/dev/null || continue

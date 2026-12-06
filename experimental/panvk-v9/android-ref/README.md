@@ -560,6 +560,56 @@ Findings:
    above), not split, same static shader cost; its counters show the extra CVT work and
    4x texture-filter stalls.
 
+## Heaven: GPU-bound, the two queues serialised (trace, 2026-12-05 16:40 PST)
+
+Question: Heaven's GPU looked only ~66% busy (`heaven-busy.sh` run hb1: GPU-active
+cycles / 748 MHz over 15 s). Is the rest CPU/DXVK starvation or driver serialisation?
+Tracing kernel `6.18.58-astro-tr2` (`KFRAG=kernel/config/trace.config`: event tracing
+only), `heaven-trace.sh` (gpu_scheduler + sched events, `trace-cmd -C mono`), with PF=1
+also the pfcnt counters per 200 ms dump and a 100 ms clock/thermal log in the same run;
+`heaven-gaps.py` classifies idle gaps (summaries and counter/clock series in
+`data/linux-heaven/`; raw traces `ht-ht{1,2,3}.dat` on LivingWall in `~/Build/aref/trace/`).
+Run ht3, 12 s, Heaven 11.44 fps:
+
+| | |
+|---|---|
+| GPU-active cycles (pfcnt, 59 dumps) | **93.8%** of 748 MHz (min 74%, max 96%) |
+| fragment / non-fragment queue active | 72.4% / 21.8% |
+| a job in a hardware slot (trace, run → done) | **97.1%** |
+| fragment / vertex-tiler slot time (trace) | 74.5% / 24.8%, never at the same time |
+| clock (devfreq, mfgpll from debugfs), GPU temperature, GPU cooling state | 748 MHz throughout, 43.6-45.7 °C, 0 |
+| idle: next job queued, dependencies already signalled (drm_sched turnaround) | 2.9% (13,684 gaps, 96% under 50 µs) |
+| idle: CPU had not submitted the next job (starved) | **0.1%** (1 gap) |
+
+**Heaven is GPU-bound; the CPU is not starving it.** The 66% was a measurement error:
+hb1's window started a fixed 38 s after Heaven.exe appeared, which on a cold page cache
+lands in the loading screens (run ht1: 12.7% busy, bursts every 0.5 s, then 3 s with no
+jobs), and a second run (hb2, 56%) ran into qfps's 75 s cap kill. Both scripts now start
+from PanVK's frame log (t = 32 s after device creation) and heaven-trace runs with CAP=95.
+IRQ-thread latency (hard IRQ wakeup → job_done) is 8 µs median, 0.26 s per 15 s, and the
+trace and counters agree within 3%.
+
+Per frame (~172 frames in 15 s): **~51 fragment jobs and ~92 vertex/tiler/compute jobs**.
+Every Heaven job depends on the previous job of the other slot (add_dep: each fragment
+job on a vertex/tiler fence and vice versa), so the two job slots run strictly in turn:
+PanVK JM chains each submission on one queue syncobj. Fragment-job sizes: 58% of jobs
+are under 0.5 ms but they are 7% of fragment time; the time is in the 8% of jobs over 5 ms.
+
+Consequences:
+- The upper bound for overlapping vertex/tiler with fragment work (what the two JM slots
+  allow, and what ARM's per-atom dependencies allow) is the 24.8% vertex/tiler share:
+  the frame would be fragment-bound at ~75% of today's time (≤ +33% fps), less whatever
+  the overlap costs in L2 and memory contention. `PANVK_JM_OVERLAP` exists but has a race.
+- The rest is fragment work itself (compiler: CVT, textures), as in the Sascha samples.
+- Per-job overhead (2.9%) and the CPU are not worth chasing for Heaven.
+
+Clock caveat for all Linux runs: the kernels (`-di1`, `-tr2`) have no `performance`
+devfreq governor (arm64 defconfig: only simple_ondemand and userspace), so the scripts'
+"pin at 748 MHz" write failed silently. The Sascha measurements still ran at 748 MHz:
+vks-busy logged cur_freq every second (all in-window samples 748 MHz), and for the pfcnt
+runs, queue-active cycles / fdinfo busy time gives 751-766 MHz for the GPU-bound samples.
+The scripts now pin with `min_freq` (works with simple_ondemand).
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:

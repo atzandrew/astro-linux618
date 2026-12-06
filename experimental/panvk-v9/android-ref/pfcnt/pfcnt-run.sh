@@ -9,9 +9,9 @@ TAG=$1; shift
 SAMPLES=${*:-hdr deferred bloom pbrtexture ssao shadowmappingcascade instancing computeparticles gltfscenerendering}
 OUT=/var/tmp/aref; mkdir -p $OUT
 sudo() { echo "${SUDO_PW:?set SUDO_PW}" | command sudo -S -p "" "$@"; }
-G=/sys/class/devfreq/13000000.gpu; GOV=$(cat $G/governor)
-sudo sh -c "echo Y > /sys/module/panfrost/parameters/unstable_ioctls; echo performance > $G/governor"
-trap 'sudo sh -c "echo $GOV > $G/governor"' EXIT
+G=/sys/class/devfreq/13000000.gpu; MINF=$(cat $G/min_freq)
+sudo sh -c "echo Y > /sys/module/panfrost/parameters/unstable_ioctls; echo 748000000 > $G/min_freq"
+trap 'sudo sh -c "echo $MINF > $G/min_freq"' EXIT
 for s in $SAMPLES; do
   /var/tmp/vks-virtual.sh pf-$TAG 2340 1080 $s > /dev/null 2>&1 &
   RUN=$!

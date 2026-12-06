@@ -11,8 +11,11 @@
  * Dump layout (panfrost_perfcnt.c, non-v4): blocks of 64 x u32: job manager, tiler,
  * L2 x nl2c, shader core x fls(shader_present). Output CSV on stdout:
  *   block,index,counter,sum      block = fe|tiler|memory|core, index = block instance
- * Counter numbers are hardware indices; pfcnt-names.py maps them with HWCPipe's
+ * Counter numbers are hardware indices; make-g57-map.py maps them with HWCPipe's
  * Mali-G57 table.
+ * PFCNT_SERIES=file: also writes one line per dump, "t_mono_s gpu_active frag_queue
+ * nonfrag_queue" (fe counters 6, 10, 18: cycles in that dump), to line the counters up
+ * with a trace-cmd -C mono capture.
  */
 #include <dirent.h>
 #include <errno.h>
@@ -87,6 +90,8 @@ int main(int argc, char **argv)
         usleep((useconds_t)(delay * 1e6));
     ioctl(fd, IOCTL_PERFCNT_DUMP, &d);  /* discard: counts before the window */
 
+    const char *series = getenv("PFCNT_SERIES");
+    FILE *sf = series ? fopen(series, "w") : NULL;
     struct timespec t0, t;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     unsigned n = 0;
@@ -99,10 +104,14 @@ int main(int argc, char **argv)
             sum[i] += buf[i];
         n++;
         clock_gettime(CLOCK_MONOTONIC, &t);
+        if (sf)
+            fprintf(sf, "%ld.%09ld %u %u %u\n", (long)t.tv_sec, t.tv_nsec, buf[6], buf[10], buf[18]);
         if ((t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9 >= secs)
             break;
     }
     double el = (t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9;
+    if (sf)
+        fclose(sf);
     en.enable = 0;
     ioctl(fd, IOCTL_PERFCNT_ENABLE, &en);
 
