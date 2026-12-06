@@ -1,0 +1,23 @@
+== off: 476 s, faults 0
+Skip         24831
+Pass         19822
+Crash        110
+Fail         27
+Missing      3
+total        44793
+== reorder: 478 s, faults 0
+Skip         24831
+Pass         19822
+Crash        110
+Fail         27
+Missing      3
+total        44793
+== noround: 478 s, faults 0
+Skip         24831
+Pass         19822
+Crash        110
+Fail         27
+Missing      3
+total        44793
+== differences off -> reorder
+== differences off -> noround

@@ -791,6 +791,39 @@ way for the compiler to request constant FAU slots), the second new Valhall code
 plus a fusion pass (Bifrost's `bi_optimizer_var_tex` is the model). These are the
 largest remaining leads for the fragment gap.
 
+**Round 6** (`xm-round6.cfg`, build `panvk-v9-x4`, candidates from `fielddiff.py` on
+instancing/ssao/gltf/deferred, `data/sweeps/fielddiff-r4.md`; 3 Heaven windows):
+
+- `PANVK_X_REORDER=1`: **allow primitive reorder** with ARM's rule, read off its draws
+  (`kbcap/drawrule.py`): set exactly on opaque (FPK-allowed) draws that write depth with
+  a real depth test and resolve ZS force early; off for no-depth-write, depth-always and
+  discard/coverage draws. No Mesa driver sets this bit. Sponza fragment 8.06 → **7.69 ms**
+  (ARM 7.7; repeated in the combined config, 7.71), fps 84 → 87; other samples and Heaven
+  (11.74 / 11.59 / 11.93 vs base 11.49-11.92) unchanged.
+- `PANVK_X_NO_ROUND=1` (blend "round to FB precision" off, as ARM): no effect.
+- `PANVK_TILER_HMASK=0xaa` (ARM's mask): computeparticles vertex/tiler 11.4 → 10.25 ms,
+  but deferred's frame time 22.6 → 25.6 ms with the same busy times; Heaven 11.83 / 11.91.
+  Mixed, left off.
+
+**Round 7: CTS for round 6** (`chain-r7.sh`, `r7-cases.txt` = the weak-kill depth cases +
+1/6 of `pipeline.monolithic.blend`/`logic_op` + draw/rasterization/fragment-operations,
+44,793 cases): off, reorder and no-round identical per case (19,822 pass, 27 fail,
+110 crash, 3 missing in all three), 0 GPU faults. **Primitive reorder is now the default:
+Mesa 5784c46** (`PANVK_V9_NO_REORDER=1` restores the old behaviour).
+
+**Round 8: tight varying packing** (`PAN_VARY_PACK=1`, build `panvk-v9-x5`, working tree
+only, not committed). `pan_build_varying_layout_compact` aligns each generic varying to
+the next power of two of its size, so a vec3 fp32 takes 16 bytes: instancing writes
+76 bytes of varyings per vertex where ARM writes 60 (`Vertex attribute stride` in the
+dumps). The switch aligns to the component size instead (the 92-byte vertex stride was
+never 16-aligned anyway). CTS (`r8-cases.txt`: linkage, interpolation, interface
+matching, 1/10 vertex input, transform feedback, instanced/basic draws, 9,149 cases):
+identical per case, 0 faults. Vertex/tiler ms per frame, base → vpack (→ vpack + reorder):
+instancing 10.87 → 10.17 (9.97), Sponza 3.15 → 2.80 (2.74), deferred 3.75 → 3.17 (3.11),
+ssao 2.88 → 2.55, smc 4.00 → 3.90 (3.47); instancing fragment 5.39 → 5.12. Heaven 11.92 /
+11.77 (vpack), 11.91 / 11.90 (both) vs base 11.75 / 11.76, base2 11.89 / 11.57: about +1%,
+at the edge of the noise. Candidate for the next default.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:

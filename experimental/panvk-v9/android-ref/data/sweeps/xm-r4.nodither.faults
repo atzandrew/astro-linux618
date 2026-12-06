@@ -1,0 +1,4 @@
+[ 6064.440746] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x0000000036E03800
+[ 6064.445053] panfrost 13000000.gpu: js fault, js=0, status=IMPRECISE_FAULT, head=0x9062f780, tail=0x9062f780
+[ 6164.734420] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x0000000037EE2380
+[ 6164.738330] panfrost 13000000.gpu: js fault, js=0, status=IMPRECISE_FAULT, head=0x8e706200, tail=0x8e706200

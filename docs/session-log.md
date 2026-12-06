@@ -1796,3 +1796,8 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
 - Counters on the new default: CVT-pipe instructions 3-8x ARM's on 7/9 samples (texture
   descriptor handles built in registers instead of FAU pairs; no fused VAR_TEX), and
   1.3-1.6x the fragment warps. Compiler leads for the next session.
+- Later the same night: **allow primitive reorder** (ARM's rule) is the default, Mesa
+  5784c46: Sponza fragment 8.06 -> 7.69 ms (ARM 7.7); CTS 44,793 cases identical, 0 faults.
+  Tight varying packing (`PAN_VARY_PACK=1`, working tree only): vertex/tiler -6 to -15%,
+  CTS 9,149 cases identical; candidate default. Astro `/var/tmp/panvk-v9` still ->
+  `panvk-v9-wk` (no reorder yet). Overran the 3am stop: work ended ~01:30, report at 08:40.

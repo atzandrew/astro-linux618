@@ -1,0 +1,20 @@
+[ 6165.257110] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7b00, status=0x8, head=0x8f121000, tail=0x8e706d00, sched_job=000000002299f550
+[ 6165.259243] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x00000000870E0000
+[ 6165.263249] panfrost 13000000.gpu: js fault, js=0, status=JOB_BUS_FAULT, head=0x8f121500, tail=0x8f121500
+[ 6165.769156] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=0000000008b1157d
+[ 6165.770785] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000003AB9BEC0
+[ 6165.774682] panfrost 13000000.gpu: js fault, js=0, status=JOB_BUS_FAULT, head=0x8f12e480, tail=0x8f12e480
+[ 6166.285272] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=00000000f02790e2
+[ 6166.287129] panfrost 13000000.gpu: Unhandled Page fault in AS1 at VA 0x000000002AB35DE8
+[ 6166.291047] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8f12f780, tail=0x8f12f780
+[ 6166.793250] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7301, status=0x48, head=0x8f12f780, tail=0x8f12f780, sched_job=0000000020abf4c9
+[ 6166.795051] WARNING: CPU: 5 PID: 54374 at panfrost_gpu.c:99 panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[ 6166.795256] Workqueue: panfrost-reset drm_sched_job_timedout [gpu_sched]
+[ 6166.795282] pc : panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[ 6166.795295] lr : panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[ 6166.795416]  panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost] (P)
+[ 6166.795430]  panfrost_device_reset+0x18/0x58 [panfrost]
+[ 6166.795442]  panfrost_reset+0x190/0x2d4 [panfrost]
+[ 6166.795798] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000002AB34840
+[ 6166.799919] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8f130b00, tail=0x8f130b00
+[ 6167.593400] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7b00, status=0x48, head=0x8f130b00, tail=0x8f130b00, sched_job=00000000a49d02cb

@@ -1,0 +1,40 @@
+00:59:26 base: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-x5base
+heaven 1: xm-r8-base-1: 11.62 fps (window 30-50 s, 10 samples, sd 1.16)
+heaven 2: xm-r8-base-2: 11.75 fps (window 30-50 s, 10 samples, sd 1.23)
+heaven 3: xm-r8-base-3: 11.76 fps (window 30-50 s, 10 samples, sd 1.19)
+| shadowmappingcascade | 21.1 | 748 | 42.94 | 4.00 | 47.39 |
+| gltfscenerendering | 72.1 | 748 | 7.95 | 3.15 | 13.88 |
+| computeparticles | 31.9 | 748 | 21.44 | 11.57 | 31.37 |
+| instancing | 59.2 | 748 | 5.39 | 10.87 | 16.88 |
+| ssao | 9.2 | 748 | 105.41 | 2.88 | 108.63 |
+| deferred | 44.4 | 748 | 18.53 | 3.75 | 22.53 |
+01:07:32 vpack: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-vpack PAN_VARY_PACK=1
+heaven 1: xm-r8-vpack-1: 12.01 fps (window 30-50 s, 9 samples, sd 1.30)
+heaven 2: xm-r8-vpack-2: 11.92 fps (window 30-50 s, 10 samples, sd 1.11)
+heaven 3: xm-r8-vpack-3: 11.77 fps (window 30-50 s, 9 samples, sd 1.16)
+| shadowmappingcascade | 21.2 | 748 | 42.89 | 3.90 | 47.24 |
+| gltfscenerendering | 86.8 | 748 | 8.00 | 2.80 | 11.52 |
+| computeparticles | 31.9 | 748 | 21.40 | 11.71 | 31.38 |
+| instancing | 62.6 | 748 | 5.12 | 10.17 | 15.97 |
+| ssao | 9.3 | 748 | 104.99 | 2.55 | 107.90 |
+| deferred | 45.1 | 748 | 18.77 | 3.17 | 22.18 |
+01:15:37 vpackro: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-vpack PAN_VARY_PACK=1 PANVK_X_REORDER=1
+heaven 1: xm-r8-vpackro-1: 11.82 fps (window 30-50 s, 9 samples, sd 1.20)
+heaven 2: xm-r8-vpackro-2: 11.91 fps (window 30-50 s, 9 samples, sd 1.18)
+heaven 3: xm-r8-vpackro-3: 11.90 fps (window 30-50 s, 9 samples, sd 1.22)
+| shadowmappingcascade | 21.2 | 748 | 42.60 | 3.47 | 47.14 |
+| gltfscenerendering | 90.3 | 748 | 7.62 | 2.74 | 11.08 |
+| computeparticles | 31.8 | 748 | 21.46 | 11.78 | 31.45 |
+| instancing | 60.7 | 748 | 5.06 | 9.97 | 16.47 |
+| ssao | 9.2 | 748 | 105.26 | 2.74 | 108.43 |
+| deferred | 46.1 | 748 | 18.39 | 3.11 | 21.71 |
+01:23:42 base2: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-x5base
+heaven 1: xm-r8-base2-1: 11.62 fps (window 30-50 s, 10 samples, sd 1.15)
+heaven 2: xm-r8-base2-2: 11.89 fps (window 30-50 s, 9 samples, sd 1.11)
+heaven 3: xm-r8-base2-3: 11.57 fps (window 30-50 s, 10 samples, sd 1.10)
+| shadowmappingcascade | 22.7 | 748 | 39.74 | 3.90 | 44.08 |
+| gltfscenerendering | 84.5 | 748 | 8.06 | 3.11 | 11.84 |
+| computeparticles | 31.8 | 748 | 21.39 | 11.78 | 31.42 |
+| instancing | 59.3 | 748 | 5.42 | 11.00 | 16.87 |
+| ssao | 9.2 | 748 | 105.49 | 2.81 | 108.60 |
+| deferred | 42.3 | 748 | 18.97 | 3.97 | 23.64 |

@@ -1,0 +1,2 @@
+[13511.912751] panfrost 13000000.gpu: Unhandled Page fault in AS1 at VA 0x0000000036C03CC0
+[13511.916747] panfrost 13000000.gpu: js fault, js=0, status=IMPRECISE_FAULT, head=0x912de780, tail=0x912de780
