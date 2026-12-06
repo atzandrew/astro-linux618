@@ -1778,3 +1778,21 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   `/var/tmp/cts/oqfold-cases.txt`; `/var/tmp/panvk-v9` -> `panvk-v9-oq`. Still on the
   `-tr2` kernel (way back: `linux-boot_a.bin`).
 
+
+## 2026-12-05 evening/night — Switch sweeps (unattended), weak early kill
+
+- Method: one test build with every candidate behind an env switch; `xmatrix.sh` runs
+  configs unattended on the Astro (5-6 Sascha samples, fdinfo busy ms, Heaven windows,
+  faults per config). Details and tables: `experimental/panvk-v9/android-ref/README.md`
+  "Switch sweeps", data `android-ref/data/sweeps/`.
+- **Weak early pixel kill when the ZS update is late** (Mesa aa7bb16, patch 0031, default):
+  ARM's rule from its captures. smc fragment 66.1 -> 42.7 ms (ARM 38.4), Sponza 11.1 ->
+  7.9 (ARM 7.7), Heaven +2.7%. CTS 38,847 depth/discard cases identical, 0 faults.
+  `/var/tmp/panvk-v9` -> `panvk-v9-wk`.
+- No effect (within noise): kernel per-job L2 flush modes (test module `xflush` param,
+  `/lib/modules/6.18.58-astro-tr2/updates/panfrost.ko`, left at 0; remove + depmod to
+  revert), early ATEST, spill limits, UBO push 128, DXVK relaxed barriers, dithering,
+  AFBC reverse order, tie-break, blend suppress, rotating primitives, merging workgroups.
+- Counters on the new default: CVT-pipe instructions 3-8x ARM's on 7/9 samples (texture
+  descriptor handles built in registers instead of FAU pairs; no fused VAR_TEX), and
+  1.3-1.6x the fragment warps. Compiler leads for the next session.

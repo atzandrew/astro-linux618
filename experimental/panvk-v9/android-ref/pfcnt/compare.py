@@ -11,6 +11,7 @@ import csv, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "data", "linux-pfcnt")
+TAG = os.environ.get("PFTAG", "lin1")  # PFTAG=wk: the 2026-12-05 night run (weak kill)
 ANDROID = os.path.expanduser("~/Build/aref/android")
 DWL = {"ssao", "shadowmappingcascade", "instancing", "computeparticles", "indirectdraw"}
 DEFAULT = ["GPU active cycles", "Fragment queue active cycles", "Non-fragment queue active cycles",
@@ -35,7 +36,7 @@ def g57_map():
 
 def panvk(sample):
     m = g57_map()
-    path = os.path.join(DATA, f"pf-lin1-{sample}.csv")
+    path = os.path.join(DATA, f"pf-{TAG}-{sample}.csv")
     secs = float(re.search(r"seconds=([0-9.]+)", open(path).readline()).group(1))
     vals = {}
     with open(path) as f:
@@ -44,7 +45,7 @@ def panvk(sample):
             name = m.get((r["block"], int(r["counter"])))
             if name:
                 vals[name] = vals.get(name, 0) + int(r["sum"])
-    fps = float(open(os.path.join(DATA, f"vks-pf-lin1-{sample}.txt")).read().splitlines()[1].split(",")[4])
+    fps = float(open(os.path.join(DATA, f"vks-pf-{TAG}-{sample}.txt")).read().splitlines()[1].split(",")[4])
     return {k: v / (fps * secs) for k, v in vals.items()}, fps
 
 

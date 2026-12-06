@@ -676,6 +676,121 @@ rendering). Without folding, `CmdEndRendering` could also skip the extra batch w
 current one already stored everything (its spill store is the final store when no
 draws follow); that would fix the shadow pass for any query pattern.
 
+## Switch sweeps (2026-12-05 evening and night)
+
+Method: one test build carries every candidate change behind an environment switch, and
+`xmatrix.sh TAG CONFIGS` runs every config unattended on the Astro: the 5 Sascha samples
+with the largest gaps (vks-busy.sh, 748 MHz, fragment and vertex/tiler ms per frame from
+fdinfo) and, with `HEAVEN=N`, N Heaven quick-FPS windows, plus new panfrost faults per
+config. Candidates come from ARM's captures; `kbcap/fielddiff.py ARM_DUMP PANVK_DUMP`
+lists every descriptor field whose values differ between the two drivers' dumps of the
+same sample. Data: `data/sweeps/`.
+
+**Round 1** (`xm-round1.cfg`, build `panvk-v9-x`, 16 configs, 0 faults):
+
+| config | shadowmappingcascade frag ms | Sponza frag ms | others |
+|---|---|---|---|
+| base (3 repeats) | 66.05-66.17 | 11.09-11.13 | |
+| `PANVK_X_WEAK_KILL=1` | **42.68** | **7.90** | unchanged |
+| `PANVK_V9_NO_FPK=1` (control) | 98.63 | 15.26 | ssao +3% |
+| `PANVK_JM_OVERLAP=1` | 66.85 | 11.04 | ssao frag +7% |
+| `BIFROST_MESA_DEBUG=nopsched` | 68.37 | 11.84 | |
+| `BIFROST_MESA_DEBUG=noidvs` | broken (nothing drawn) | | |
+
+Within noise (±1%): JM compute `allow_merging_workgroups` (`PANVK_X_MERGE_WG`), weak
+early ZS *update*, `PANVK_UBO_PUSH=128`, `PANVK_TLS_PER_BATCH`, incremental tiler heap,
+shader cache off, `nopreload`, `PAN_RA_SPILL32=8`.
+
+**Weak early pixel kill (Mesa aa7bb16, default since 21:10).** For draws whose ZS update
+is force late (discard or coverage writes), PanVK set the pixel kill to force early, which
+has to wait for the pending late updates of earlier fragments at the pixel. ARM's captures
+use weak early kill on every such draw and force early otherwise (smc: 55 of 55
+discarding draws; gltf, deferred, instancing, ssao: same rule). `pan_earlyzs.c` now does
+the same; `PAN_EARLYZS_FORCE_KILL=1` restores the old choice. Fragment ms per frame vs
+ARM: shadowmappingcascade 66.1 → 42.7 (ARM 38.4), Sponza 11.1 → 7.9 (ARM 7.7); fps 14.3 →
+21.5 and 67 → 86. CTS, 38,847 depth/stencil/discard/demote/occlusion/early-fragment cases
+(`wk-cases.txt`), off vs on: identical per case (15,182 pass, 110 crash = the existing
+`pan_image_view_get_s_plane` stencil-resolve assertion), 0 GPU faults. Heaven
+(alternated): 11.45 / 11.71 → 11.81 / 11.97 fps (+2.7%).
+
+**Round 2: kernel L2 flushes** (test panfrost module from the -tr2 tree with a runtime
+`xflush` parameter, installed in `/lib/modules/6.18.58-astro-tr2/updates/`; 0 = upstream
+clean+invalidate at job start and end, 1 = end clean only, 2 = 1 + start invalidates the
+shader-core caches only, 3 = no end flush). All 5 samples within ±1% in every mode;
+Heaven 11.83 / 11.90 / 11.84 / 12.07 / 11.76 fps (modes 0, 1, 2, 3, 0), inside the
+run-to-run spread. Not a lever (the counters' flush-wait cycles were already small). The
+faults in this session fall at Heaven's cap kill in every mode, mode 0 included (the
+known teardown artifact), more often after the unsafe modes.
+
+**Field diff, ARM vs PanVK** (computeparticles and shadowmappingcascade): besides the
+pixel kill, ARM differs on every draw or framebuffer in: colour RT dithering (ARM off),
+AFBC reverse issue order (ARM off, same 256-pixel tiles and 16x16 superblocks), blend
+suppress Inf/NaN (ARM on), tie-break rule (ARM `0_IN_180_OUT`), allow rotating primitives
+(ARM off; gallium's panfrost decides per draw, PanVK v9 JM leaves the genxml default on),
+flush-to-zero mode (ARM preserves subnormals). computeparticles' remaining fragment gap is
+its alpha blend (`src_alpha + dst_alpha`, no fixed-function form): both drivers use a blend
+shader, ARM folds the blend into the fragment shader in fp16 (`LD_TILE` + `BLEND`). Heaven's
+blends are all fixed-function, so that is parked.
+
+**Round 3** (`xm-round3.cfg`, build `panvk-v9-x2` = weak kill default + switches +
+`PAN_ATEST_EARLY`, 3 Heaven windows per config, run 1 warms the config's own shader cache):
+
+| config | Heaven fps (runs 2, 3) | samples |
+|---|---|---|
+| base / base2 | 11.63, 11.76 / 11.74, 11.80 | smc 42.9, Sponza 8.0, particles 21.4 / 11.6, instancing 5.4 / 10.9, ssao 105.6 ms |
+| `PAN_ATEST_EARLY=1` (ATEST at shader start when nothing later changes coverage) | 11.79, 11.93 | all within ±0.5% |
+| `PAN_RA_SPILL32=8` / `32` | 11.69, 11.84 / 11.86, 11.88 | instancing vertex/tiler 10.9 → 12.4-12.5 ms (worse) |
+| `PANVK_UBO_PUSH=128` | 11.72, 11.84 | within noise |
+| `PANVK_JM_OVERLAP=1` | 11.77, 11.61 | ssao frag 105.6 → 111.9, Sponza fps 85 → 73 (worse) |
+| `DXVK_CONFIG=d3d11.relaxedBarriers=True` | 12.00, 11.54 | (Vulkan samples unaffected) |
+
+No winner: every Heaven mean sits within 0.15 fps of base (the per-window sd is 1.1 fps).
+shadowmappingcascade is bimodal on every build (42.9 or 39.7 ms frag, fps 21.1 or 22.7),
+which is why some rows show 39.7. Faults: the Heaven cap-kill page faults/resets in all
+configs, base included.
+
+**Round 4** (`xm-round4.cfg`, build `panvk-v9-x3`, the five field-diff switches, 2 Heaven
+windows each): no effect. Heaven base 11.80 / 11.80, base2 11.72 / 12.04; no dither 12.02 /
+11.78, AFBC reverse order off 11.72 / 11.69, tie-break `0_IN_180_OUT` 11.92 / 11.86, blend
+suppress Inf/NaN 11.69 / 11.72, rotating primitives off 11.90 / 11.84, all five 11.75 /
+11.87. Every sample's fragment and vertex/tiler ms within ±1% of base. (The fps column jumps
+between pacing modes, e.g. instancing 51 or 59 and Sponza 73 or 84, with the same busy ms.)
+These descriptor differences are not where ARM's time goes.
+
+**Round 5: counters on the weak-kill default** (`pfcnt-run.sh wk`, data
+`data/linux-pfcnt/pf-wk-*`, `PFTAG=wk pfcnt/compare.py SAMPLE`). Per frame, PanVK / ARM:
+
+| sample | exec core cycles | FMA instr | CVT instr | SFU instr | fragment warps |
+|---|---|---|---|---|---|
+| shadowmappingcascade | 1.16 | 1.37 | **2.95** | 1.36 | 1.05 |
+| gltfscenerendering | 1.17 | 1.20 | **2.73** | 1.06 | 1.40 |
+| computeparticles | 1.47 | 1.41 | **8.46** | 1.07 | 1.17 |
+| instancing | 1.28 | 1.33 | **3.11** | 1.41 | 1.58 |
+| ssao | 1.13 | 1.00 | **3.41** | 1.62 | 1.34 |
+| deferred | 1.24 | 1.08 | **3.69** | 1.60 | 1.53 |
+| bloom | 1.27 | 1.88 | **5.51** | 1.40 | 1.33 |
+| hdr | 1.01 | 1.07 | 0.91 | 1.16 | 1.28 |
+| pbrtexture | 1.19 | 1.10 | 1.66 | 1.14 | 1.33 |
+
+Two patterns. (1) The CVT pipe (moves, immediates, conversions) runs 3-8x ARM's count
+on 7 of 9 samples, even where FMA counts are equal (ssao 173.3 M both). (2) 1.3-1.6x the
+fragment warps for about the same early-ZS quads: PanVK's warps are less full.
+
+**Where the CVT instructions come from** (`data/sweeps/smc-disasm.log`, Mesa's
+shadowmappingcascade shaders vs ARM's in `kbcap/smc`). Every texture lookup in Mesa's
+code carries 5-7 extra CVT-pipe instructions: the constant texture handle is built with
+`IADD_IMM r, 0x0, #0x8010802` and moved with a zero into a register pair for the
+descriptor operand, the layer index is reconverted (`U32_TO_F32`) inside every unrolled
+PCF branch, and the coordinates are copied into staging registers with `MOV.i32`. ARM's
+compiler passes the descriptor as a 64-bit FAU pair (`TEX_SINGLE ... @r52:r53:r54, u6`,
+no moves), and fuses the discarding depth pass's varying load and texture lookup into
+one `VAR_TEX_BUF_SINGLE` instruction, which Mesa's Valhall backend has in `ISA.xml` but
+never emits (`unused="true"`). Both are compiler features rather than switches: the
+first needs the driver to push per-shader constant descriptor handles into FAU (or a
+way for the compiler to request constant FAU slots), the second new Valhall codegen
+plus a fusion pass (Bifrost's `bi_optimizer_var_tex` is the model). These are the
+largest remaining leads for the fragment gap.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:

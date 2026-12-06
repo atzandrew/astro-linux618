@@ -1,0 +1,40 @@
+21:21:23 xflush=0 (m0-1)
+| shadowmappingcascade | 21.2 | 748 | 43.04 | 3.56 | 47.26 |
+| gltfscenerendering | 85.8 | 748 | 7.93 | 3.00 | 11.66 |
+| computeparticles | 30.7 | 748 | 21.10 | 11.03 | 32.60 |
+| instancing | 59.1 | 748 | 5.40 | 10.69 | 16.91 |
+| ssao | 9.2 | 748 | 104.91 | 2.73 | 108.32 |
+xf-r2-m0-1: 11.83 fps (window 30-50 s, 10 samples, sd 1.31)
+faults: 2
+21:25:37 xflush=1 (m1-2)
+| shadowmappingcascade | 21.1 | 748 | 42.95 | 3.83 | 47.30 |
+| gltfscenerendering | 84.7 | 748 | 7.96 | 3.03 | 11.80 |
+| computeparticles | 32.1 | 748 | 21.40 | 11.35 | 31.17 |
+| instancing | 59.8 | 748 | 5.39 | 10.70 | 16.72 |
+| ssao | 9.2 | 748 | 105.52 | 2.78 | 108.43 |
+xf-r2-m1-2: 11.90 fps (window 30-50 s, 9 samples, sd 1.16)
+faults: 8
+21:29:51 xflush=2 (m2-3)
+| shadowmappingcascade | 21.2 | 748 | 42.84 | 3.79 | 47.15 |
+| gltfscenerendering | 85.0 | 748 | 7.94 | 3.07 | 11.76 |
+| computeparticles | 32.1 | 748 | 21.39 | 11.44 | 31.20 |
+| instancing | 59.2 | 748 | 5.40 | 10.88 | 16.90 |
+| ssao | 9.2 | 748 | 104.84 | 2.80 | 108.33 |
+xf-r2-m2-3: 11.84 fps (window 30-50 s, 9 samples, sd 1.09)
+faults: 28
+21:34:06 xflush=3 (m3-4)
+| shadowmappingcascade | 21.5 | 748 | 42.72 | 3.42 | 46.61 |
+| gltfscenerendering | 83.4 | 748 | 7.99 | 3.09 | 12.00 |
+| computeparticles | 32.2 | 748 | 21.40 | 11.11 | 31.10 |
+| instancing | 59.4 | 748 | 5.40 | 10.68 | 16.83 |
+| ssao | 9.2 | 748 | 104.92 | 2.53 | 108.11 |
+xf-r2-m3-4: 12.07 fps (window 30-50 s, 9 samples, sd 1.10)
+faults: 24
+21:38:20 xflush=0 (m0-5)
+| shadowmappingcascade | 21.2 | 748 | 42.77 | 3.55 | 47.11 |
+| gltfscenerendering | 85.1 | 748 | 7.95 | 3.06 | 11.75 |
+| computeparticles | 30.4 | 748 | 21.03 | 11.20 | 32.86 |
+| instancing | 56.6 | 748 | 5.40 | 10.84 | 17.66 |
+| ssao | 9.2 | 748 | 105.53 | 2.76 | 108.42 |
+xf-r2-m0-5: 11.76 fps (window 30-50 s, 9 samples, sd 0.99)
+faults: 19

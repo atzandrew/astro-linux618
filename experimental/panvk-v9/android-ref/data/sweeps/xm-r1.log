@@ -1,0 +1,96 @@
+20:13:47 base: 
+| shadowmappingcascade | 14.3 | 748 | 66.05 | 3.36 | 69.74 |
+| gltfscenerendering | 67.1 | 748 | 11.10 | 3.23 | 14.91 |
+| computeparticles | 32.0 | 748 | 21.28 | 11.52 | 31.20 |
+| instancing | 58.9 | 748 | 5.39 | 10.91 | 16.97 |
+| ssao | 9.3 | 748 | 105.19 | 2.56 | 108.01 |
+20:16:21 merge: PANVK_X_MERGE_WG=1
+| shadowmappingcascade | 14.3 | 748 | 66.14 | 3.35 | 70.01 |
+| gltfscenerendering | 66.6 | 748 | 11.05 | 3.23 | 15.02 |
+| computeparticles | 32.1 | 748 | 21.34 | 11.53 | 31.20 |
+| instancing | 59.5 | 748 | 5.37 | 11.00 | 16.81 |
+| ssao | 9.3 | 748 | 105.02 | 2.54 | 107.97 |
+20:18:54 wkill: PANVK_X_WEAK_KILL=1
+| shadowmappingcascade | 21.5 | 748 | 42.68 | 3.32 | 46.43 |
+| gltfscenerendering | 85.6 | 748 | 7.90 | 3.01 | 11.68 |
+| computeparticles | 32.1 | 748 | 21.27 | 11.56 | 31.19 |
+| instancing | 51.0 | 748 | 5.34 | 10.82 | 19.62 |
+| ssao | 9.3 | 748 | 105.41 | 2.56 | 107.97 |
+20:21:28 wupd: PANVK_X_WEAK_UPDATE=1
+| shadowmappingcascade | 14.3 | 748 | 66.11 | 3.38 | 69.80 |
+| gltfscenerendering | 67.0 | 748 | 11.10 | 3.22 | 14.93 |
+| computeparticles | 32.0 | 748 | 21.33 | 11.52 | 31.21 |
+| instancing | 59.1 | 748 | 5.34 | 10.98 | 16.92 |
+| ssao | 9.3 | 748 | 104.88 | 2.54 | 108.03 |
+20:24:01 ubo128: PANVK_UBO_PUSH=128
+| shadowmappingcascade | 14.3 | 748 | 66.09 | 3.40 | 69.84 |
+| gltfscenerendering | 66.6 | 748 | 11.08 | 3.27 | 15.01 |
+| computeparticles | 32.1 | 748 | 21.27 | 11.53 | 31.19 |
+| instancing | 59.5 | 748 | 5.35 | 10.85 | 16.81 |
+| ssao | 9.3 | 748 | 104.78 | 2.52 | 107.94 |
+20:26:35 ovl: PANVK_JM_OVERLAP=1
+| shadowmappingcascade | 14.4 | 748 | 66.85 | 3.64 | 69.52 |
+| gltfscenerendering | 67.0 | 748 | 11.04 | 3.25 | 14.92 |
+| computeparticles | 32.0 | 748 | 21.27 | 11.57 | 31.22 |
+| instancing | 59.2 | 748 | 5.38 | 10.93 | 16.88 |
+| ssao | 9.3 | 748 | 112.45 | 4.62 | 107.91 |
+20:29:08 base2: 
+| shadowmappingcascade | 14.3 | 748 | 66.17 | 3.39 | 69.90 |
+| gltfscenerendering | 66.7 | 748 | 11.09 | 3.27 | 14.99 |
+| computeparticles | 32.1 | 748 | 21.29 | 11.54 | 31.19 |
+| instancing | 59.6 | 748 | 5.34 | 10.81 | 16.78 |
+| ssao | 9.3 | 748 | 105.28 | 2.57 | 108.04 |
+20:31:42 tls: PANVK_TLS_PER_BATCH=1
+| shadowmappingcascade | 14.4 | 748 | 65.97 | 3.21 | 69.52 |
+| gltfscenerendering | 66.6 | 748 | 11.11 | 3.32 | 15.02 |
+| computeparticles | 32.0 | 748 | 21.30 | 11.55 | 31.21 |
+| instancing | 59.6 | 748 | 5.35 | 10.83 | 16.79 |
+| ssao | 9.3 | 748 | 105.17 | 2.55 | 108.06 |
+20:34:15 heapinc: PANVK_TILER_HEAP_INCREMENTAL=1
+| shadowmappingcascade | 14.3 | 748 | 65.98 | 3.35 | 69.84 |
+| gltfscenerendering | 66.8 | 748 | 11.13 | 3.27 | 14.98 |
+| computeparticles | 32.1 | 748 | 21.30 | 11.54 | 31.20 |
+| instancing | 59.5 | 748 | 5.37 | 10.95 | 16.82 |
+| ssao | 9.3 | 748 | 105.54 | 2.57 | 108.06 |
+20:36:48 nofpk: PANVK_V9_NO_FPK=1
+| shadowmappingcascade | 9.8 | 748 | 98.63 | 3.44 | 102.33 |
+| gltfscenerendering | 52.7 | 748 | 15.26 | 3.36 | 18.96 |
+| computeparticles | 32.1 | 748 | 21.29 | 11.52 | 31.20 |
+| instancing | 59.1 | 748 | 5.40 | 10.81 | 16.91 |
+| ssao | 9.0 | 748 | 108.66 | 2.56 | 111.44 |
+20:39:22 nocache: MESA_SHADER_CACHE_DISABLE=true
+| shadowmappingcascade | 14.3 | 748 | 66.03 | 3.38 | 69.86 |
+| gltfscenerendering | 66.5 | 748 | 11.08 | 3.24 | 15.03 |
+| computeparticles | 32.1 | 748 | 21.31 | 11.52 | 31.20 |
+| instancing | 58.9 | 748 | 5.35 | 11.00 | 16.97 |
+| ssao | 9.3 | 748 | 104.91 | 2.58 | 107.98 |
+20:41:55 nopsched: MESA_SHADER_CACHE_DISABLE=true BIFROST_MESA_DEBUG=nopsched
+| shadowmappingcascade | 13.8 | 748 | 68.37 | 3.44 | 72.28 |
+| gltfscenerendering | 63.2 | 748 | 11.84 | 3.37 | 15.82 |
+| computeparticles | 32.1 | 748 | 21.29 | 11.57 | 31.20 |
+| instancing | 58.7 | 748 | 5.32 | 11.05 | 17.04 |
+| ssao | 9.2 | 748 | 105.01 | 2.53 | 108.25 |
+20:44:29 nopreload: MESA_SHADER_CACHE_DISABLE=true BIFROST_MESA_DEBUG=nopreload
+| shadowmappingcascade | 14.3 | 748 | 66.07 | 3.42 | 69.89 |
+| gltfscenerendering | 66.5 | 748 | 11.14 | 3.27 | 15.05 |
+| computeparticles | 32.0 | 748 | 21.29 | 11.56 | 31.21 |
+| instancing | 59.3 | 748 | 5.36 | 10.86 | 16.87 |
+| ssao | 9.2 | 748 | 105.70 | 2.58 | 108.15 |
+20:47:02 spill8: MESA_SHADER_CACHE_DISABLE=true PAN_RA_SPILL32=8
+| shadowmappingcascade | 14.3 | 748 | 65.93 | 3.54 | 70.00 |
+| gltfscenerendering | 66.5 | 748 | 11.11 | 3.25 | 15.04 |
+| computeparticles | 32.0 | 748 | 21.35 | 11.52 | 31.21 |
+| instancing | 54.6 | 748 | 5.35 | 12.46 | 18.33 |
+| ssao | 9.2 | 748 | 104.95 | 2.69 | 108.20 |
+20:49:36 noidvs: MESA_SHADER_CACHE_DISABLE=true BIFROST_MESA_DEBUG=noidvs
+| shadowmappingcascade | 168.0 | 748 | 3.46 | 1.77 | 5.95 |
+| gltfscenerendering | 280.9 | 748 | 0.59 | 2.56 | 3.56 |
+| computeparticles | 241.8 | 748 | 0.58 | 4.72 | 4.14 |
+| instancing | 46.3 | 748 | 0.61 | 20.34 | 21.59 |
+| ssao | 113.5 | 748 | 4.35 | 3.59 | 8.81 |
+20:52:09 base3: 
+| shadowmappingcascade | 14.3 | 748 | 66.13 | 3.37 | 69.87 |
+| gltfscenerendering | 66.8 | 748 | 11.13 | 3.26 | 14.97 |
+| computeparticles | 32.1 | 748 | 21.27 | 11.53 | 31.17 |
+| instancing | 56.1 | 748 | 5.32 | 10.81 | 17.82 |
+| ssao | 9.3 | 748 | 104.81 | 2.46 | 107.64 |

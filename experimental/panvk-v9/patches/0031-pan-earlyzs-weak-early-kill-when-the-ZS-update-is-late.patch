@@ -1,0 +1,59 @@
+From aa7bb168e1dd2370a35f4016a4c34da208d227dc Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Sat, 5 Dec 2026 21:16:14 -0800
+Subject: [PATCH] pan/earlyzs: weak early kill when the ZS update is late
+
+With a late depth/stencil update (the shader discards or writes coverage),
+a force-early pixel kill has to wait for the pending late updates of
+earlier fragments at the same pixel before it can test. Weak early tests
+against the current values and leaves undecided fragments to the late
+test. Arm's driver makes exactly this choice (kbcap captures: weak early
+kill on every draw whose update is force late, force early otherwise).
+
+Mali-G57 MC4, 748 MHz, PanVK v9 JM: shadowmappingcascade fragment time
+66.1 -> 42.7 ms/frame (Arm 38.4), Sponza 11.1 -> 7.9 (Arm 7.7), other
+samples unchanged. CTS (38,847 depth/stencil/discard/occlusion cases):
+identical results, 0 GPU faults.
+
+PAN_EARLYZS_FORCE_KILL=1 restores the old choice.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/lib/pan_earlyzs.c | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/lib/pan_earlyzs.c b/src/panfrost/lib/pan_earlyzs.c
+index 7d2f486..689d64d 100644
+--- a/src/panfrost/lib/pan_earlyzs.c
++++ b/src/panfrost/lib/pan_earlyzs.c
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include <stdlib.h>
+ #include "genxml/gen_macros.h"
+ 
+ #include "pan_earlyzs.h"
+@@ -109,7 +110,18 @@ analyze(const struct pan_shader_info *s, bool writes_zs_or_oq,
+                    ? MALI_PIXEL_KILL_FORCE_LATE
+                    : best_early_mode(zs_always_passes, force_early_update),
+       .kill = late_kill ? MALI_PIXEL_KILL_FORCE_LATE
+-                        : best_early_mode(zs_always_passes, force_early_kill),
++              /* With a late ZS update (discard, coverage writes) a force-early
++               * kill has to wait for the late updates of earlier fragments at
++               * the same pixel before it can test; weak early tests against
++               * what is there and leaves the rest to the late test. Arm's
++               * driver picks exactly this (weak early kill whenever the update
++               * is force late). shadowmappingcascade fragment time 66 -> 43
++               * ms/frame, Sponza 11.1 -> 7.9 (G57, 748 MHz).
++               * PAN_EARLYZS_FORCE_KILL=1: the old choice (A/B control). */
++              : (late_update && !force_early_kill &&
++                 !getenv("PAN_EARLYZS_FORCE_KILL"))
++                   ? MALI_PIXEL_KILL_WEAK_EARLY
++                   : best_early_mode(zs_always_passes, force_early_kill),
+       .shader_readonly_zs = optimize_shader_read_only_zs,
+    };
+ }
+-- 
+2.56.1
+
