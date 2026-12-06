@@ -857,7 +857,7 @@ cases: half of `texture.*` and the GLSL texture functions/gather, samples of sam
 shader_access, descriptor_buffer): identical per case (12,466 pass, 255 fail both), no
 faults with the change (1 in the control run). Screenshots (`VKSHOT_ICD=... vk-shot.sh`,
 8 samples + Heaven, `PANVK_V9_NO_FAU_PAIR=1` vs default): identical where nothing moves,
-no artifacts. **Default since 2026-12-06 12:10: Mesa a8bc7d0 (patch 0034)**, gated by a new
+no artifacts. **Default since 2026-12-06 11:47: Mesa a8bc7d0 (patch 0034)**, gated by a new
 compiler input `fau.promote_immediate_pairs` that only PanVK v9 sets (gallium unchanged);
 Astro `/var/tmp/panvk-v9` -> `panvk-v9-fp2`.
 
