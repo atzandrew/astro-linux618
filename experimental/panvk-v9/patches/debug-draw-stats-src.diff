@@ -1,0 +1,134 @@
+diff --git a/src/compiler/spirv/spirv_to_nir.c b/src/compiler/spirv/spirv_to_nir.c
+index 0444286..2ac8d46 100644
+--- a/src/compiler/spirv/spirv_to_nir.c
++++ b/src/compiler/spirv/spirv_to_nir.c
+@@ -7909,7 +7909,9 @@ spirv_to_nir(const uint32_t *words, size_t word_count,
+ 
+    _mesa_blake3_compute(words, word_count * sizeof(uint32_t), b->shader->info.source_blake3);
+ 
+-   const char *dump_path = os_get_option_secure("MESA_SPIRV_DUMP_PATH");
++   /* TEMPORARY DEBUG: plain getenv, the secure variant returns NULL under
++    * Box64 (as for the loader's VK_ICD_FILENAMES). */
++   const char *dump_path = getenv("MESA_SPIRV_DUMP_PATH");
+    if (dump_path) {
+       char blake3_str[BLAKE3_HEX_LEN];
+       _mesa_blake3_format(blake3_str, b->shader->info.source_blake3);
+diff --git a/src/panfrost/vulkan/jm/panvk_fb_log.h b/src/panfrost/vulkan/jm/panvk_fb_log.h
+index 44675a8..f4abcec 100644
+--- a/src/panfrost/vulkan/jm/panvk_fb_log.h
++++ b/src/panfrost/vulkan/jm/panvk_fb_log.h
+@@ -54,4 +54,20 @@ panvk_dump_draws_match(uint32_t draws)
+    return draws >= lo && draws <= hi;
+ }
+ 
++/* TEMPORARY DEBUG: PANVK_DRAW_STATS=lo-hi: per-draw shader statistics ("D"
++ * lines) for these draws, without PANVK_DUMP_DRAWS image dumps. */
++static inline bool
++panvk_draw_stats_match(uint32_t draws)
++{
++   static int inited;
++   static unsigned lo, hi;
++   if (!inited) {
++      const char *r = getenv("PANVK_DRAW_STATS");
++      if (!r || sscanf(r, "%u-%u", &lo, &hi) != 2)
++         lo = 1, hi = 0;
++      inited = 1;
++   }
++   return panvk_dump_draws_match(draws) || (draws >= lo && draws <= hi);
++}
++
+ #endif
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index ee1f516..69e698a 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -5321,17 +5320,62 @@ indirect_chain_done:
+    clear_dirty_after_draw(cmdbuf);
+ }
+ 
++uint32_t panvk_v9_fb_log_draws;
++
+ static void
+ panvk_cmd_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+                   struct panvk_draw_data *draw)
+ {
++   panvk_v9_fb_log_draws++; /* TEMPORARY DEBUG, panvk_fb_log.h */
+    if (vk_command_buffer_has_error(&cmdbuf->vk))
+       return;
+ 
++   /* TEMPORARY DEBUG: per-draw shader statistics in the PANVK_DUMP_DRAWS
++    * range ("D" lines in PANVK_FB_LOG). */
++   if (panvk_fb_log_fd() >= 0 && panvk_draw_stats_match(panvk_v9_fb_log_draws)) {
++      const struct panvk_shader_variant *fsv =
++         cmdbuf->state.gfx.fs.shader ?
++         panvk_shader_only_variant(cmdbuf->state.gfx.fs.shader) : NULL;
++      const struct panvk_shader_variant *vsv =
++         cmdbuf->state.gfx.vs.shader ?
++         panvk_shader_hw_variant(cmdbuf->state.gfx.vs.shader) : NULL;
++      const struct valhall_stats *f = fsv ? &fsv->info.stats.valhall : NULL;
++      const struct valhall_stats *v = vsv ? &vsv->info.stats.valhall : NULL;
++      const uint8_t *fh = fsv ? fsv->dbg_src_blake3 : (const uint8_t[4]){0};
++      panvk_fb_log("D draws=%u count=%u inst=%u fs=%p fs_src=%02x%02x%02x%02x "
++                   "fs_instrs=%u fs_cyc=%.1f "
++                   "fs_fma=%.1f fs_cvt=%.1f fs_sfu=%.1f fs_v=%.1f fs_t=%.1f fs_ls=%.1f "
++                   "fs_threads=%u fs_regs=%u fs_spill=%u/%u fs_tls=%u "
++                   "vs=%p vs_instrs=%u vs_cyc=%.1f vs_regs=%u vs_spill=%u/%u\n",
++                   panvk_v9_fb_log_draws, draw->info.vertex.count,
++                   draw->info.instance.count, (void *)fsv, fh[0], fh[1], fh[2], fh[3],
++                   f ? f->instrs : 0, f ? f->cycles : 0, f ? f->fma : 0,
++                   f ? f->cvt : 0, f ? f->sfu : 0, f ? f->v : 0, f ? f->t : 0,
++                   f ? f->ls : 0, f ? f->threads : 0, f ? f->registers_used : 0,
++                   f ? f->spills : 0, f ? f->fills : 0, fsv ? fsv->info.tls_size : 0,
++                   (void *)vsv, v ? v->instrs : 0, v ? v->cycles : 0,
++                   v ? v->registers_used : 0, v ? v->spills : 0, v ? v->fills : 0);
++   }
++
+    panvk_per_arch(cmd_cond_render_begin)(cmdbuf);
+    if (!vk_command_buffer_has_error(&cmdbuf->vk))
+       panvk_cmd_draw_v9_impl(cmdbuf, draw);
+    panvk_per_arch(cmd_cond_render_end)(cmdbuf);
++
++   /* TEMPORARY DEBUG: blend path of the draw just emitted (PANVK_FB_LOG,
++    * PANVK_DUMP_DRAWS / PANVK_DRAW_STATS range): bs = blend shader, dr = reads destination. */
++   if (panvk_fb_log_fd() >= 0 && panvk_draw_stats_match(panvk_v9_fb_log_draws))
++   {
++      extern unsigned panvk_dbg_bs_why, panvk_dbg_bs_fmt;
++      extern uint64_t panvk_dbg_bs_eq;
++      panvk_fb_log("DB draws=%u bs=%d dr=%d why=%u fmt=%s eq=0x%llx\n",
++                   panvk_v9_fb_log_draws,
++                   cmdbuf->state.gfx.cb.info.needs_shader,
++                   cmdbuf->state.gfx.cb.info.any_dest_read,
++                   cmdbuf->state.gfx.cb.info.needs_shader ? panvk_dbg_bs_why : 0,
++                   util_format_short_name(panvk_dbg_bs_fmt),
++                   (unsigned long long)panvk_dbg_bs_eq);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+diff --git a/src/panfrost/vulkan/panvk_shader.h b/src/panfrost/vulkan/panvk_shader.h
+index 2f45049..37ae370 100644
+--- a/src/panfrost/vulkan/panvk_shader.h
++++ b/src/panfrost/vulkan/panvk_shader.h
+@@ -449,6 +449,9 @@ struct panvk_shader_desc_info {
+ 
+ struct panvk_shader_variant {
+    struct pan_shader_info info;
++   /* TEMPORARY DEBUG: first bytes of the SPIR-V source BLAKE3, the name
++    * MESA_SPIRV_DUMP_PATH gives the dump (PANVK_FB_LOG "D" lines, fs_src). */
++   uint8_t dbg_src_blake3[4];
+    uint16_t xfb_stride[MAX_XFB_BUFFERS];
+ 
+    union {
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 4d08da2..08305e6 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -2525,6 +2525,8 @@ panvk_compile_nir(struct panvk_device *dev, nir_shader *nir,
+    input.fau.reserved = shader->fau.total_count * 2;
+    input.fau.promote_immediates = true;
+ 
++   memcpy(shader->dbg_src_blake3, nir->info.source_blake3,
++          sizeof(shader->dbg_src_blake3)); /* TEMPORARY DEBUG */
+    struct util_dynarray binary = UTIL_DYNARRAY_INIT;
+    pan_shader_compile(nir, &input, &binary, &shader->info);
+ 

@@ -613,6 +613,44 @@ vks-busy logged cur_freq every second (all in-window samples 748 MHz), and for t
 runs, queue-active cycles / fdinfo busy time gives 751-766 MHz for the GPU-bound samples.
 The scripts now pin with `min_freq` (works with simple_ondemand).
 
+## Heaven's fragment shaders vs Arm's compiler (2026-12-05 18:00 PST)
+
+Which fragment shaders take Heaven's time, and would Arm's compiler do better on them?
+One live Heaven DX11 run on a debug build (`patches/debug-draw-stats-src.diff`) with
+`PANVK_FB_LOG` + `PANVK_DRAW_STATS` (every draw: FS, its SPIR-V hash, Mesa's static
+stats) + `PANVK_GPU_TIME` (serialized GPU time per batch), ranked with
+`../bench/prof/fs-time.py` (529 frames after 30 s, 63.6 ms fragment time per frame,
+serialized); a second run dumped the SPIR-V (`MESA_SPIRV_DUMP_PATH`), compiled for
+Mali-G57 with malioc 2026.5 (driver r51p0), compared by `../bench/prof/malioc-compare.py`.
+Tables: `data/linux-heaven/sh1-fs-time.md`, `sh1-malioc-compare.md`.
+
+| shader | share of frag time | what | Mesa vs Arm (static) |
+|---|---|---|---|
+| `eef85a15` | 12.1% (7.7 ms) | 640x360 RGBA16F, 1 full-screen draw, 1916 instrs (SSAO-like) | FMA 44.7 vs 45.8 cycles; Mesa 37 regs/1 thread, Arm 64 regs/50% + 34 B spill |
+| `0199c470` | 10.1% (6.4 ms) | 640x360 RGBA16F, 1 draw of ~400 blended sprites | equal (varying-bound 2.8) |
+| `572c39c9` | 9.1% (5.8 ms) | 1280x720 RGBA16F, 76 draws/frame, depth loaded | A equal; Mesa LS 11 vs Arm 0 (UBO loads) |
+| `1eabfffc` | 5.5% (3.5 ms) | 2048x2048 shadow map, 383 depth-only draws/frame, 7 instrs | equal |
+| no draws | 4.8% | clears, resolves, preload-only batches | - |
+| next 25 | 46% | | arithmetic within ±10%; LS-bound ones: Mesa 5-18 vs Arm 0-1 |
+
+- **Arithmetic is at parity.** Mesa's FMA cycles match Arm's to a few percent on every
+  heavy shader; Mesa's extra CVT instructions (e.g. 9.7 vs 0.9) are not on the bound pipe.
+  Occupancy is the same or better than Arm's (Arm also runs the big shaders at 50%).
+- **The one static difference, UBO loads, does not cost real time.** Mesa pushes 32 words
+  of UBO data, Arm up to ~98 uniform registers. `PANVK_UBO_PUSH=128` brings Mesa to Arm's
+  level (572c39c9 LS 11 → 1, 4547df3a/29b1d5d5 13 → 3 and two threads, dad5dfb7 18 → 7) but
+  Heaven moves 11.58 → 11.72 fps (+1.2%, 2 alternated runs each, within noise), as
+  `PANVK_UBO_PUSH=64` did on 12-04. The static model over-weights these loads.
+- Static "if Arm's cycles" estimate for the top 30: 53.1 → 43.7 ms/frame, but almost all of
+  that is the LS term just measured to be worth ~1%. **The compiler is not where Heaven's
+  remaining fragment time is.**
+- What the time is: half-resolution RGBA16F effects (the SSAO-like pass runs 2.4x over its
+  static ALU bound at one thread per core; the sprite pass is overdraw plus fixed-function
+  RGBA16F blending, `bs=0` in the blend-path log), 76 lighting draws at 720p, and a
+  2048² depth-only shadow map. Next questions are memory-side: AFBC on the shadow-map
+  depth (ARM's choice in the kbcap captures), RGBA16F blend bandwidth, and the 4.8% of
+  batches that only clear/resolve/preload.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:

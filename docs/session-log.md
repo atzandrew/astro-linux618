@@ -1746,3 +1746,16 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
 - Kernels lack the `performance` devfreq governor: scripts now pin with `min_freq`; the
   earlier Sascha data was at 748 MHz anyway (logged clocks).
 - pfcnt: `PFCNT_SERIES=file` per-dump series (rebuilt statically on Hydra, podman).
+
+## 2026-12-05 — Heaven fragment shaders ranked, Mesa vs malioc
+
+- Debug build `/var/tmp/panvk-v9-sh` on the Astro (`patches/debug-draw-stats-src.diff`:
+  SPIR-V hash on FB-log draw lines, `PANVK_DRAW_STATS`, SPIR-V dump under Box64);
+  `/var/tmp/panvk-v9` stays on `panvk-v9-tb`.
+- `bench/prof/fs-time.py` + `malioc-compare.py`: top shaders are the SSAO-like pass (12%),
+  a blended-sprite pass (10%), 720p lighting (9%), the 2048² shadow map (5.5%). Mesa's
+  arithmetic matches Arm's compiler; only UBO loads differ statically, and
+  `PANVK_UBO_PUSH=128` removes them for +1.2% (noise). The compiler is not the limit;
+  next leads are memory-side (shadow depth AFBC, RGBA16F blend bandwidth).
+- Faults during the session: only at qfps cap kills.
+
