@@ -1,0 +1,49 @@
+From d7d25d09689758145a3cc280323c71f7691d1197 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Sat, 5 Dec 2026 18:42:50 -0800
+Subject: [PATCH 30/30] panvk: fold query writes by default (v9 JM)
+
+PANVK_OQ_FOLD (b6b73d9) is now on unless PANVK_OQ_FOLD=0. Without it,
+vkCmdEndQuery closes the JM batch, so a pass whose last draws are inside a
+query is split: the draws, then an empty batch that reloads and stores the
+whole framebuffer for the final store. Heaven DX11 does this every frame on
+its 2048x2048 Z24S8 AFBC shadow map (1.44 ms) and elsewhere (3.03 -> 1.00 ms
+of draw-less batches per frame); 11.53 -> 11.95 fps (+3.6%).
+
+CTS: query_pool, conditional_rendering, and the query cases of api,
+multiview, pipeline, fragment_operations, shader_object plus 1/20 of the
+transform_feedback ones (28,750 cases): identical per case with it off and on,
+no GPU faults.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_query.c | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+index c630a80..5d6cc6b 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+@@ -71,9 +71,9 @@ panvk_emit_write_job(struct panvk_cmd_buffer *cmd, struct panvk_batch *batch,
+ }
+ 
+ #if PAN_ARCH == 9
+-/* PANVK_OQ_FOLD=1 (experiment, v9 JM, pairs with PANVK_JM_OVERLAP=1):
+- * occlusion queries no longer split batches. A reset write begun with no
+- * batch open goes at the start of the next batch; availability writes are
++/* Query folding (v9 JM, default on; PANVK_OQ_FOLD=0 disables): occlusion
++ * and statistics queries no longer split batches. A reset write begun with
++ * no batch open goes at the start of the next batch; availability writes are
+  * collected and emitted in one batch at the end of the command buffer (or
+  * before vkCmdResetQueryPool / vkCmdCopyQueryPoolResults), after all the
+  * fragment work that wrote the counters. Availability arriving later than
+@@ -85,7 +85,7 @@ panvk_oq_fold_enabled(void)
+    static int cached = -1;
+    int v = p_atomic_read_relaxed(&cached);
+    if (v < 0) {
+-      v = pan_env_flag("PANVK_OQ_FOLD") != NULL;
++      v = !getenv("PANVK_OQ_FOLD") || pan_env_flag("PANVK_OQ_FOLD") != NULL;
+       p_atomic_set(&cached, v);
+    }
+    return v;
+-- 
+2.56.1
+

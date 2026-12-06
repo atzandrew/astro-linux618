@@ -1,0 +1,95 @@
+From 5bffe19901b310aceeb33c2a1d704cf6e2eceea9 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Sat, 5 Dec 2026 13:22:08 -0800
+Subject: [PATCH 29/30] panvk/jm: tiler batch budget = whole heap VA, heap VA
+ 512 MiB (v9)
+
+ARM's driver never splits a render pass up front: its tiler heap is
+allocated per submission and grows on demand (android-ref kbcap captures:
+one fragment job per pass). Ours also grows on fault, so the budget split
+is only a guard against overrunning the VA. At half the 128 MiB plan it cut
+instancing's and Sponza's pass in two every frame (store, then a
+full-screen colour/depth reload).
+
+Budget = whole heap VA (PANVK_TILER_BATCH_DIV still divides it), heap VA
+256 -> 512 MiB (only used binning memory is committed). Mali-G57, 748 MHz,
+2340x1080, old -> new: instancing 54.7 -> 59.4 fps (fragment 7.23 -> 5.36
+ms), Sponza 58.8 -> 66.2 fps (12.85 -> 11.14 ms), other Sascha samples
+unchanged; Heaven DX11 quick FPS 11.15 -> 11.35 (3 runs each, alternated).
+No GPU faults during the runs (the only ones are the known ones when the
+time cap kills Heaven, on both builds).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 27 ++++++++++++----------
+ src/panfrost/vulkan/panvk_vX_device.c      |  9 +++++---
+ 2 files changed, 21 insertions(+), 15 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index ffd6a7c..ee1f516 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -3166,25 +3166,28 @@ panvk_limit_tiler_batch(struct panvk_cmd_buffer *cmdbuf,
+       return VK_SUCCESS;
+ 
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+-   /* Per-batch budget of estimated vertex output: half the planned heap.
+-    * The estimate (vertices * output stride) already exceeds the binning
+-    * memory actually used (1.57M triangles: ~226 MiB estimated, 150 MiB
+-    * used), and the heap VA is twice the plan. Heaven via Zink at heap/8:
+-    * the G-buffer and lighting passes split into 5 and 8 batches, each
+-    * split reloading and storing the render targets; heap/2: 11.17 vs
+-    * 10.17 fps in replay, frames bit-identical, no faults.
+-    * PANVK_TILER_BATCH_DIV=<1..64> overrides the divisor. */
++   /* Per-batch budget of estimated vertex output: the whole tiler heap VA.
++    * ARM's driver never splits a render pass up front (kbcap, android-ref):
++    * its heap is allocated per submission and grows on demand. Ours also
++    * grows on fault (ALLOC_ON_FAULT), so splitting is only a guard against
++    * overrunning the VA. The estimate (vertices * output stride, with the
++    * index count as vertices) already exceeds the binning memory actually
++    * used (1.57M triangles: ~226 MiB estimated, 150 MiB used), so a batch
++    * within the estimate fits the heap. The old budget, half the 128 MiB
++    * plan, cut instancing's and Sponza's single pass in two every frame
++    * (store + full-screen reload): -24% / -13% fragment time without it,
++    * 0 faults; Heaven at heap/8 -> heap/2 had gained 10%.
++    * PANVK_TILER_BATCH_DIV=<1..64> divides the budget. */
+    static int cached_div = -1;
+    int div = p_atomic_read_relaxed(&cached_div);
+    if (div < 0) {
+       const char *e = os_get_option("PANVK_TILER_BATCH_DIV");
+-      div = e ? atoi(e) : 2;
++      div = e ? atoi(e) : 1;
+       if (div < 1 || div > 64)
+-         div = 2;
++         div = 1;
+       p_atomic_set(&cached_div, div);
+    }
+-   const uint64_t budget =
+-      panvk_tiler_heap_plan_size(pan_kmod_bo_size(dev->tiler_heap->bo)) / div;
++   const uint64_t budget = pan_kmod_bo_size(dev->tiler_heap->bo) / div;
+    struct panvk_batch *batch = cmdbuf->cur_batch;
+ 
+    if (cmdbuf->state.gfx.tess.tes || cmdbuf->state.gfx.gs.shader ||
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index 8b2a31c..e873cf5 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -647,9 +647,12 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+     * so this caps the binning memory of one batch (one draw cannot be split)
+     * rather than reserving RAM. PANVK_JM_TILER_HEAP_MB overrides it
+     * (64..1024, rounded to 2 MiB). */
+-   /* 256 MiB: the heaviest measured single draw (1.57M triangles) needs
+-    * 150 MiB of binning memory; 128 MiB faulted. */
+-   uint64_t tiler_heap_size = 256ull * 1024 * 1024;
++   /* 512 MiB: the batch budget is the whole heap VA (no up-front pass
++    * splits, as ARM's driver), and instancing's 8192-rock pass alone is
++    * estimated at ~280 MiB. Only the binning memory actually used is
++    * committed. The heaviest measured single draw (1.57M triangles) needs
++    * 150 MiB; 128 MiB faulted. */
++   uint64_t tiler_heap_size = 512ull * 1024 * 1024;
+    {
+       const char *mb = os_get_option("PANVK_JM_TILER_HEAP_MB");
+       if (mb) {
+-- 
+2.56.1
+

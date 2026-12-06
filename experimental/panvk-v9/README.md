@@ -717,6 +717,28 @@ to go back to trixie's LLVM 19 (no translator built from source) is open.
     each built clean from the committed tree. Astro still runs a working-
     tree build (same defaults plus env-gated debug hooks).
 
+- 2026-12-05 (after the Android reference, `android-ref/README.md` has the
+  measurements): **tiler batch budget and query folding on by default.**
+  - Mesa 5bffe19 (patch 0029): tiler batch budget = whole tiler heap VA,
+    heap VA 512 MiB (the heap grows on fault, as ARM's). Instancing +9%,
+    Sponza +13%, Heaven +1.8%.
+  - Mesa d7d25d0 (patch 0030): `PANVK_OQ_FOLD` default on (`=0` disables).
+    Without it a query end closed the batch after a pass's last draws, and
+    the end of the pass then ran an empty batch reloading and storing the
+    whole framebuffer: in Heaven every frame on the 2048² shadow map
+    (1.44 ms) and elsewhere (draw-less batches 3.03 -> 1.00 ms/frame).
+  - CTS soak (`cts/oqfold-cases.txt` on Hydra: all of query_pool and
+    conditional_rendering, the query cases of api/multiview/pipeline/
+    fragment_operations/shader_object, 1/20 of transform_feedback's; 28,750
+    cases, 6 jobs, ~2.3 min): folding off, on x3 and the new default build
+    all 18,411 Pass / 10,300 Skip / 29 Fail / 10 Crash, **identical per
+    case**, 0 GPU faults. The 39 fails/crashes are the same with it off
+    (multiview, 2 query_pool.concurrent_queries).
+  - Heaven DX11 quick FPS on the new build, no env (alternated, 748 MHz
+    pinned): 11.78 / 12.00 vs 11.46 / 11.62 (+3.2%). `/var/tmp/panvk-v9` ->
+    `panvk-v9-oq` (working tree at d7d25d0 plus env-gated debug hooks);
+    `panvk-v9-tb` (5bffe19) and `panvk-v9-base` kept.
+
 ## Where things stand (2026-12-03 03:00, updated 22:25)
 
 Working: vulkaninfo/vkcube, Heaven via Box64+Zink (13.13 FPS 720p Medium, was 10.88),

@@ -1769,3 +1769,12 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   11.53 -> 11.95 fps (+3.6%, 2 alternated runs each). OQ_FOLD is still opt-in pending a CTS
   soak.
 
+## 2026-12-05 — Query folding on by default
+
+- Mesa d7d25d0 (patch 0030, plus 0029 = 5bffe19 exported): `PANVK_OQ_FOLD` default on.
+  CTS soak, 28,750 query-related cases: off / on x3 / new default build identical per
+  case, 0 GPU faults. Heaven +3.2% with no env (11.89 vs 11.54 fps).
+- Astro: CTS redeployed to `/var/tmp/cts` (699 MB, from Hydra `cts/stage`), case list
+  `/var/tmp/cts/oqfold-cases.txt`; `/var/tmp/panvk-v9` -> `panvk-v9-oq`. Still on the
+  `-tr2` kernel (way back: `linux-boot_a.bin`).
+
