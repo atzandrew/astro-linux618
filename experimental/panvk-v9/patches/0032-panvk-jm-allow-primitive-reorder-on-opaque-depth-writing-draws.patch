@@ -1,0 +1,57 @@
+From 5784c46d7cbc9d1b9312ba5e6f19636211e3e414 Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Sun, 6 Dec 2026 08:36:41 -0800
+Subject: [PATCH] panvk/jm: allow primitive reorder on opaque depth-writing
+ draws (v9)
+
+ARM's driver sets Allow primitive reorder on draws that are opaque
+(forward pixel kill allowed), write depth under a real depth test and
+resolve ZS force early, and clears it for no-depth-write, depth-always,
+stencil and discard/coverage draws. No Mesa driver set the bit.
+
+Sponza (gltfscenerendering) fragment 8.06 -> 7.69 ms per frame at 748 MHz
+(ARM 7.7); other Sascha samples and Heaven unchanged. CTS, 44,793
+depth/blend/draw/rasterization/fragment-operations cases: identical per
+case with and without, 0 GPU faults. PANVK_V9_NO_REORDER=1 turns it off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index ee1f516..767d369 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2726,6 +2726,28 @@ panvk_emit_fs_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+                !fs->info.writes_global && !fs->fs.depth_bounds;
+          }
+ 
++         /* Allow primitive reorder, with the rule of ARM's driver (its captures
++          * of instancing, ssao, gltfscenerendering, deferred and
++          * shadowmappingcascade): only on opaque draws (forward pixel kill
++          * allowed) that write depth under a real depth test and resolve ZS
++          * force early; never for no-depth-write, depth-always, stencil or
++          * discard/coverage draws. Sponza fragment 8.06 -> 7.69 ms at 748 MHz
++          * (ARM 7.7); CTS 44,793 depth/blend/draw/rasterization cases identical.
++          * PANVK_V9_NO_REORDER=1 keeps the bit off (control). */
++         static int cached_no_reorder = -1;
++         int no_reorder = p_atomic_read_relaxed(&cached_no_reorder);
++         if (no_reorder < 0) {
++            no_reorder = pan_env_flag("PANVK_V9_NO_REORDER") != NULL;
++            p_atomic_set(&cached_no_reorder, no_reorder);
++         }
++         if (!no_reorder)
++            cfg.flags_0.allow_primitive_reorder =
++               cfg.flags_0.allow_forward_pixel_to_kill && writes_z && test_z &&
++               !test_s && ds->depth.compare_op != VK_COMPARE_OP_ALWAYS &&
++               cfg.flags_0.pixel_kill_operation == MALI_PIXEL_KILL_FORCE_EARLY &&
++               cfg.flags_0.zs_update_operation == MALI_PIXEL_KILL_FORCE_EARLY &&
++               !cfg.flags_0.shader_modifies_coverage;
++
+          /* PATCH v9: per-sample shading was never requested on v9, so the
+           * FS ran once per pixel even with sampleShadingEnable or a shader
+           * that reads gl_SampleID / gl_SamplePosition / interpolateAtSample
+-- 
+2.56.1
+

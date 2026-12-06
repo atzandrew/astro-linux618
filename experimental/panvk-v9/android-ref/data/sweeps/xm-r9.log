@@ -1,0 +1,30 @@
+09:06:13 def: 
+heaven 1: xm-r9-def-1: 11.76 fps (window 30-50 s, 10 samples, sd 1.38)
+heaven 2: xm-r9-def-2: 12.18 fps (window 30-50 s, 9 samples, sd 1.22)
+heaven 3: xm-r9-def-3: 11.99 fps (window 30-50 s, 10 samples, sd 1.24)
+| shadowmappingcascade | 21.0 | 748 | 43.24 | 3.89 | 47.54 |
+| gltfscenerendering | 81.3 | 748 | 7.34 | 2.62 | 12.30 |
+| computeparticles | 31.8 | 748 | 21.40 | 11.75 | 31.41 |
+| instancing | 63.1 | 748 | 5.16 | 10.14 | 15.84 |
+| ssao | 9.2 | 748 | 105.06 | 2.79 | 108.77 |
+| deferred | 46.2 | 748 | 18.36 | 3.08 | 21.64 |
+09:14:18 ctl: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-ctl PANVK_V9_NO_REORDER=1 PANVK_V9_NO_VARY_PACK=1
+heaven 1: xm-r9-ctl-1: 12.06 fps (window 30-50 s, 10 samples, sd 1.25)
+heaven 2: xm-r9-ctl-2: 11.84 fps (window 30-50 s, 10 samples, sd 1.20)
+heaven 3: xm-r9-ctl-3: 12.18 fps (window 30-50 s, 9 samples, sd 1.23)
+| shadowmappingcascade | 21.2 | 748 | 42.83 | 3.93 | 47.21 |
+| gltfscenerendering | 84.2 | 748 | 8.03 | 3.13 | 11.87 |
+| computeparticles | 31.9 | 748 | 21.37 | 11.78 | 31.39 |
+| instancing | 59.3 | 748 | 5.39 | 10.99 | 16.88 |
+| ssao | 9.2 | 748 | 105.18 | 2.80 | 108.50 |
+| deferred | 44.6 | 748 | 18.45 | 3.78 | 22.41 |
+09:22:24 def2: 
+heaven 1: xm-r9-def2-1: 12.24 fps (window 30-50 s, 10 samples, sd 1.39)
+heaven 2: xm-r9-def2-2: 11.96 fps (window 30-50 s, 9 samples, sd 1.53)
+heaven 3: xm-r9-def2-3: 11.90 fps (window 30-50 s, 10 samples, sd 1.14)
+| shadowmappingcascade | 21.2 | 748 | 42.86 | 3.95 | 47.17 |
+| gltfscenerendering | 91.0 | 748 | 7.63 | 2.74 | 10.98 |
+| computeparticles | 31.8 | 748 | 21.41 | 11.76 | 31.41 |
+| instancing | 63.1 | 748 | 5.14 | 10.14 | 15.85 |
+| ssao | 9.2 | 748 | 105.83 | 2.69 | 108.25 |
+| deferred | 46.4 | 748 | 18.33 | 3.09 | 21.57 |

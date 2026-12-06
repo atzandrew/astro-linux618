@@ -1,0 +1,153 @@
+From e5cc8c5c5dcca64afc61c6d2df4c1b5ba82b63fa Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Sun, 6 Dec 2026 09:03:04 -0800
+Subject: [PATCH] panvk: tight varying layout on v9 (component-size alignment)
+
+pan_build_varying_layout_compact aligns each generic varying to the next
+power of two of its size, so a vec3 fp32 takes 16 bytes. ARM's driver
+aligns to the component size: instancing writes 60 bytes of varyings per
+vertex there, 76 here. Add pan_build_varying_layout_tight and use it for
+PanVK v9 only (gallium and other archs keep the compact layout). Valhall
+varying stores and LD_VAR_BUF take any 4-byte-aligned offset; the
+per-vertex stride was never a multiple of 16 anyway.
+
+Mali-G57 at 748 MHz, vertex/tiler ms per frame: instancing 10.87 -> 10.17,
+Sponza 3.15 -> 2.80, deferred 3.75 -> 3.17, ssao 2.88 -> 2.55. CTS, 9,149
+linkage/interpolation/interface-matching/vertex-input/transform-feedback/
+draw cases: identical per case, 0 GPU faults; screenshots of 9 samples and
+Heaven DX11 clean. PANVK_V9_NO_VARY_PACK=1 restores the compact layout.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/pan_compiler.h          |  2 ++
+ .../compiler/pan_nir_collect_varyings.c       | 31 ++++++++++++++++---
+ src/panfrost/vulkan/panvk_vX_shader.c         | 26 ++++++++++++++--
+ 3 files changed, 52 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/compiler/pan_compiler.h b/src/panfrost/compiler/pan_compiler.h
+index 6668f23..2b02cf6 100644
+--- a/src/panfrost/compiler/pan_compiler.h
++++ b/src/panfrost/compiler/pan_compiler.h
+@@ -358,6 +358,8 @@ pan_varying_format(nir_alu_type type, unsigned ncomps);
+ 
+ void pan_build_varying_layout_compact(struct pan_varying_layout *layout,
+                                       nir_shader *nir, uint64_t gpu_id);
++void pan_build_varying_layout_tight(struct pan_varying_layout *layout,
++                                    nir_shader *nir, uint64_t gpu_id);
+ 
+ void pan_varying_collect_formats(struct pan_varying_layout *registry,
+                                  nir_shader *nir, uint64_t gpu_id);
+diff --git a/src/panfrost/compiler/pan_nir_collect_varyings.c b/src/panfrost/compiler/pan_nir_collect_varyings.c
+index 03534ed..1faf4b1 100644
+--- a/src/panfrost/compiler/pan_nir_collect_varyings.c
++++ b/src/panfrost/compiler/pan_nir_collect_varyings.c
+@@ -378,9 +378,9 @@ pan_varying_collect_formats(struct pan_varying_layout *layout, nir_shader *nir,
+       pan_print_varying_layout(stderr, nir, layout);
+ }
+ 
+-void
+-pan_build_varying_layout_compact(struct pan_varying_layout *layout,
+-                                 nir_shader *nir, uint64_t gpu_id)
++static void
++build_varying_layout(struct pan_varying_layout *layout, nir_shader *nir,
++                     uint64_t gpu_id, bool tight)
+ {
+    pan_varying_layout_require_format(layout);
+ 
+@@ -400,7 +400,10 @@ pan_build_varying_layout_compact(struct pan_varying_layout *layout,
+          unsigned bit_size = nir_alu_type_get_type_size(slot->alu_type);
+ 
+          unsigned size = slot->ncomps * (bit_size / 8);
+-         unsigned alignment = util_next_power_of_two(size);
++         /* Tight: align to the component size only, so a vec3 fp32 takes
++          * 12 bytes instead of 16. */
++         unsigned alignment =
++            tight ? MAX2(bit_size / 8, 1) : util_next_power_of_two(size);
+          unsigned offset = align(generic_size_B, alignment);
+          generic_size_B = offset + size;
+ 
+@@ -415,3 +418,23 @@ pan_build_varying_layout_compact(struct pan_varying_layout *layout,
+    if (DEBUG_PRINT)
+       pan_print_varying_layout(stderr, nir, layout);
+ }
++
++void
++pan_build_varying_layout_compact(struct pan_varying_layout *layout,
++                                 nir_shader *nir, uint64_t gpu_id)
++{
++   build_varying_layout(layout, nir, gpu_id, false);
++}
++
++/* Like pan_build_varying_layout_compact, but generic varyings are aligned to
++ * their component size rather than to the next power of two of their size.
++ * ARM's driver packs varyings this way (instancing: five vec3 outputs take 60
++ * bytes per vertex, 76 with the compact layout). Only for Valhall IDVS, whose
++ * varying stores and LD_VAR_BUF reads take any 4-byte-aligned offset (the
++ * per-vertex stride is not a multiple of 16 either). */
++void
++pan_build_varying_layout_tight(struct pan_varying_layout *layout,
++                               nir_shader *nir, uint64_t gpu_id)
++{
++   build_varying_layout(layout, nir, gpu_id, true);
++}
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 4d08da2..e8b1db3 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -817,6 +817,26 @@ mark_all_access_non_uniform(nir_builder *b, nir_instr *instr, void *data)
+ }
+ #endif
+ 
++/* v9: tight varying layout (component-size alignment, as ARM's driver):
++ * instancing vertex/tiler 10.87 -> 10.17 ms, Sponza 3.15 -> 2.80, deferred
++ * 3.75 -> 3.17 per frame at 748 MHz; CTS 9,149 varying/linkage/interpolation/
++ * vertex-input/transform-feedback cases identical. PANVK_V9_NO_VARY_PACK=1
++ * restores the compact layout (control; not part of the shader cache key, so
++ * use it with MESA_SHADER_CACHE_DISABLE=true). Other archs keep the compact
++ * layout (untested). */
++static void
++panvk_build_varying_layout(struct pan_varying_layout *layout, nir_shader *nir,
++                           uint64_t gpu_id)
++{
++#if PAN_ARCH == 9
++   if (!getenv("PANVK_V9_NO_VARY_PACK")) {
++      pan_build_varying_layout_tight(layout, nir, gpu_id);
++      return;
++   }
++#endif
++   pan_build_varying_layout_compact(layout, nir, gpu_id);
++}
++
+ static void
+ shared_type_info(const struct glsl_type *type, unsigned *size, unsigned *align)
+ {
+@@ -3179,7 +3199,7 @@ panvk_compile_shader(struct panvk_device *dev,
+          struct pan_varying_layout varying_layout;
+          if (v != PANVK_VS_VARIANT_SW) {
+             pan_varying_collect_formats(&varying_layout, nir, inputs.gpu_id);
+-            pan_build_varying_layout_compact(&varying_layout, nir,
++            panvk_build_varying_layout(&varying_layout, nir,
+                                              inputs.gpu_id);
+             inputs.varying_layout = &varying_layout;
+          } else {
+@@ -3430,7 +3450,7 @@ panvk_compile_shader(struct panvk_device *dev,
+ 
+       struct pan_varying_layout varying_layout;
+       pan_varying_collect_formats(&varying_layout, nir, inputs.gpu_id);
+-      pan_build_varying_layout_compact(&varying_layout, nir, inputs.gpu_id);
++      panvk_build_varying_layout(&varying_layout, nir, inputs.gpu_id);
+       inputs.varying_layout = &varying_layout;
+ 
+       variant->own_bin = true;
+@@ -3552,7 +3572,7 @@ panvk_compile_shader(struct panvk_device *dev,
+             /* Upstream e0907dc5/b2c14af8 removed trust_highp_types and the
+              * mediump argument (3-argument call, as on the TES path). */
+             pan_varying_collect_formats(&varying_layout, pnir, inputs.gpu_id);
+-            pan_build_varying_layout_compact(&varying_layout, pnir,
++            panvk_build_varying_layout(&varying_layout, pnir,
+                                              inputs.gpu_id);
+             inputs.varying_layout = &varying_layout;
+          } else {
+-- 
+2.56.1
+

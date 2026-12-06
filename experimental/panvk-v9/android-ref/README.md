@@ -824,6 +824,31 @@ ssao 2.88 → 2.55, smc 4.00 → 3.90 (3.47); instancing fragment 5.39 → 5.12.
 11.77 (vpack), 11.91 / 11.90 (both) vs base 11.75 / 11.76, base2 11.89 / 11.57: about +1%,
 at the edge of the noise. Candidate for the next default.
 
+**Screenshots** (`vk-shot.sh NAME DELAY SAMPLE [env]`: one sample, or Heaven DX11, in a
+private headless KWin, spectacle of the virtual output; `shotcmp.py` makes old | new | diff
+strips): 9 samples and Heaven, x5 build without and with reorder + tight varyings. Sponza,
+deferred, ssao, hdr, pbrtexture identical or nearly (mean |diff| <= 1); the others differ
+only where things move (rotating rocks, particles, bobbing ship, swaying leaves). No
+artifacts in any, Heaven included.
+
+**New default (2026-12-06 09:06): weak kill + primitive reorder + tight varyings.**
+Mesa 5784c46 (patch 0032) and e5cc8c5 (patch 0033, `pan_build_varying_layout_tight`, PanVK
+v9 only; gallium keeps the compact layout); Astro `/var/tmp/panvk-v9` -> `panvk-v9-vp`.
+Round 9 (`xm-round9.cfg`), default vs its own control (`PANVK_V9_NO_REORDER=1
+PANVK_V9_NO_VARY_PACK=1`): Sponza fragment / vertex 7.34-7.63 / 2.62-2.74 vs 8.03 / 3.13
+ms, instancing 5.15 / 10.14 vs 5.39 / 10.99, deferred vertex 3.08 vs 3.78; Heaven 12.18,
+11.99, 11.96, 11.90 vs 11.84, 12.18 (flat). Faults only at Heaven cap kills (timestamps
+match the window ends).
+
+**Constant texture handles as FAU pairs** (`PAN_FAU_PAIR=1`, build `panvk-v9-fp`,
+experiment in `va_lower_constants.c`): when both 32-bit halves of a split 64-bit source
+(the TEX descriptor handle) are constants, they go to an aligned FAU pair, which
+`va_lower_split_64bit` takes as is: `TEX_SINGLE ... [r12^:r13^]` plus 2-3 moves becomes
+`TEX_SINGLE ... u4`, ARM's form. Instructions over all shaders of a sample: ssao 804 →
+729 (the SSAO pass 174 → 124), shadowmappingcascade 981 → 946, Sponza 686 → 678,
+instancing 801 → 797 (`data/sweeps/fp-disasm/`). Timing (round 10) and CTS (round 11,
+33,222 texture/sampler cases) queued.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:
