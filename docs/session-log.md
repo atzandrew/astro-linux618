@@ -1739,8 +1739,10 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
 - `android-ref/heaven-trace.sh` + `heaven-gaps.py`: Heaven is GPU-bound (counters 93.8%,
   slots occupied 97.1%, CPU starvation 0.1%). Step 1's 66% was a window error (loading
   screens / cap kill). Fragment and vertex/tiler slots never overlap: PanVK JM chains
-  every job on the queue syncobj; overlap is worth at most the 24.8% vertex/tiler share.
+  every job on the queue syncobj. Re-measured the opt-in overlap (`PANVK_JM_OVERLAP=1
+  PANVK_OQ_FOLD=1`): +1.2% (11.77 vs 11.63 fps, 2 alternated runs each); vertex work
+  shares the shader cores, so overlap is not a real lever. Faults only at cap kills, both
+  modes.
 - Kernels lack the `performance` devfreq governor: scripts now pin with `min_freq`; the
   earlier Sascha data was at 748 MHz anyway (logged clocks).
 - pfcnt: `PFCNT_SERIES=file` per-dump series (rebuilt statically on Hydra, podman).
-

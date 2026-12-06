@@ -596,10 +596,13 @@ PanVK JM chains each submission on one queue syncobj. Fragment-job sizes: 58% of
 are under 0.5 ms but they are 7% of fragment time; the time is in the 8% of jobs over 5 ms.
 
 Consequences:
-- The upper bound for overlapping vertex/tiler with fragment work (what the two JM slots
-  allow, and what ARM's per-atom dependencies allow) is the 24.8% vertex/tiler share:
-  the frame would be fragment-bound at ~75% of today's time (≤ +33% fps), less whatever
-  the overlap costs in L2 and memory contention. `PANVK_JM_OVERLAP` exists but has a race.
+- Overlapping vertex/tiler with fragment work is **not** the lever it looks like. The
+  24.8% vertex/tiler share is mostly vertex shading on the same shader cores, so overlap
+  only fills idle cores. Measured (2026-12-05 17:00, alternated, 748 MHz pinned): default
+  11.66 / 11.60, `PANVK_JM_OVERLAP=1 PANVK_OQ_FOLD=1` 11.74 / 11.80 fps (+1.2%; 12-04
+  before the batch fix: +3.5%, and +4.6% even ignoring barriers, `../README.md`). Faults
+  and sched timeouts in the session fell only at the cap kills, with overlap off (A2) as
+  well as on (B2): the known kill-while-in-flight artifact, not an overlap race.
 - The rest is fragment work itself (compiler: CVT, textures), as in the Sascha samples.
 - Per-job overhead (2.9%) and the CPU are not worth chasing for Heaven.
 
