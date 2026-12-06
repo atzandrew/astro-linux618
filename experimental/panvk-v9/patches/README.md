@@ -25,6 +25,7 @@ preload). Apply with `git apply` when that investigation resumes.
 working tree (on 5bffe19 plus the `debug-hooks-fblog-dump.diff` hooks) that
 `../bench/prof/fs-time.py` needs: `fs_src` (first 4 bytes of the SPIR-V BLAKE3, the
 `MESA_SPIRV_DUMP_PATH` file name) on the `PANVK_FB_LOG` "D" lines, `PANVK_DRAW_STATS=lo-hi`
-(D and blend-path "DB" lines without `PANVK_DUMP_DRAWS` image dumps), and a plain
+(D and blend-path "DB" lines without `PANVK_DUMP_DRAWS` image dumps), depth/stencil
+formats and modifiers on the FB lines (`zf= sf= zmod= smod=`), and a plain
 `getenv` for `MESA_SPIRV_DUMP_PATH` (the secure variant returns NULL under Box64). The
 cmd_draw hunk carries the whole D-line hook, so apply it on that debug tree.

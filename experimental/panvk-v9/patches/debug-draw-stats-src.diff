@@ -38,6 +38,70 @@ index 44675a8..f4abcec 100644
 +}
 +
  #endif
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index 107a4e9..418aa18 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -463,6 +468,59 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
+          return;
+       }
+ 
++#if PAN_ARCH == 9
++      batch->dbg_dump_draws = panvk_v9_fb_log_draws;
++      if (render->fb.needs_store && panvk_dump_draws_match(panvk_v9_fb_log_draws)) {
++         for (unsigned i = 0; i < render->fb.layout.rt_count && i < 8; i++)
++            if (fbd_info.store->rts[i].store && fbd_info.store->rts[i].iview)
++               batch->dbg_dump_iv[batch->dbg_dump_n++] = fbd_info.store->rts[i].iview;
++      }
++      if (panvk_fb_log_fd() >= 0) { /* TEMPORARY DEBUG */
++         const struct pan_fb_layout *l = &render->fb.layout;
++         const struct pan_fb_load *ld = fbd_info.load;
++         const struct pan_fb_store *st = fbd_info.store;
++         const struct pan_fb_clean_tile ct = GENX(pan_fb_get_clean_tile)(&fbd_info);
++         char rts[1024]; int n = 0;
++         for (unsigned i = 0; i < l->rt_count && i < PAN_MAX_RTS; i++) {
++            const struct pan_image *li = ld->rts[i].iview ?
++               pan_image_view_get_plane(ld->rts[i].iview, 0).image : NULL;
++            const struct pan_image *si = st->rts[i].iview ?
++               pan_image_view_get_plane(st->rts[i].iview, 0).image : NULL;
++            n += snprintf(rts + n, sizeof(rts) - n,
++                          " rt%u=%s:ld%d/%d%s:st%d%s:crc%d:li=%p:si=%p:mod=%llx", i,
++                          util_format_short_name(l->rt_formats[i]),
++                          ld->rts[i].in_bounds_load, ld->rts[i].border_load,
++                          ld->rts[i].always ? "A" : "", st->rts[i].store,
++                          st->rts[i].always ? "A" : "",
++                          st->rts[i].crc_header_addr != 0, (void *)li, (void *)si,
++                          si ? (unsigned long long)si->props.modifier : 0ull);
++         }
++         panvk_fb_log("FB cb=%p draws=%u first=%d last=%d tiler=%d layers=%u %ux%u tile=%u "
++                      "area=%d,%d-%d,%d tiling=%d,%d-%d,%d modes=%d,%d,%d ct=%x/%d/%d "
++                      "z=ld%d%s:st%d s=ld%d%s:st%d zf=%s sf=%s zmod=%llx smod=%llx%s\n",
++                      (void *)cmdbuf, panvk_v9_fb_log_draws,
++                      render->fb.needs_load, render->fb.needs_store,
++                      batch->vtc_jc.first_tiler != NULL, batch->fb.layer_count,
++                      l->width_px, l->height_px, l->tile_size_px,
++                      l->render_area_px.min_x, l->render_area_px.min_y,
++                      l->render_area_px.max_x, l->render_area_px.max_y,
++                      l->tiling_area_px.min_x, l->tiling_area_px.min_y,
++                      l->tiling_area_px.max_x, l->tiling_area_px.max_y,
++                      fs.modes[0], fs.modes[1], fs.modes[2], ct.rts, ct.zs, ct.s,
++                      ld->z.in_bounds_load, ld->z.always ? "A" : "", st->zs.store,
++                      ld->s.in_bounds_load, ld->s.always ? "A" : "", st->s.store,
++                      util_format_short_name(l->z_format),
++                      util_format_short_name(l->s_format),
++                      st->zs.iview && pan_image_view_get_plane(st->zs.iview, 0).image ?
++                         (unsigned long long)pan_image_view_get_plane(
++                            st->zs.iview, 0).image->props.modifier : 0ull,
++                      st->s.iview && pan_image_view_get_plane(st->s.iview, 0).image ?
++                         (unsigned long long)pan_image_view_get_plane(
++                            st->s.iview, 0).image->props.modifier : 0ull,
++                      rts);
++      }
++#endif
++
+       if (dev->frame_prof.passes) {
+          const struct pan_fb_layout *l = &render->fb.layout;
+          const struct pan_fb_load *ld = fbd_info.load;
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
 index ee1f516..69e698a 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c

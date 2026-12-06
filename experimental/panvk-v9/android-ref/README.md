@@ -651,6 +651,31 @@ Tables: `data/linux-heaven/sh1-fs-time.md`, `sh1-malioc-compare.md`.
   depth (ARM's choice in the kbcap captures), RGBA16F blend bandwidth, and the 4.8% of
   batches that only clear/resolve/preload.
 
+## Heaven's shadow map: AFBC already, but split by query ends (2026-12-05 18:15 PST)
+
+FB log with depth/stencil formats and modifiers (debug patch above, `zf= sf= zmod=`):
+- Heaven's 2048² shadow map is **Z24S8, written as AFBC** (modifier `0x800000000000341`:
+  16x16 superblocks, sparse, tiled, solid-colour), like ARM's shadow depth in the Sascha
+  captures. Nothing to change there. DXVK asks for depth CLEAR and stencil LOAD each
+  frame, so the stencil half is read back (same on any driver).
+- But PanVK ran the pass as **two fragment jobs per frame**: all ~687 draws (depth
+  cleared, 4.3 ms), then an **empty batch** that reloads depth and stencil and stores them
+  again (1.44 ms, ~2% of fragment time). Nothing between the two in the log: the batch is
+  closed after the last draw by a query end (`vkCmdEndQuery` closes the JM batch unless
+  `PANVK_OQ_FOLD=1`), and `CmdEndRendering` then opens a new batch for the final store
+  (it allocates an FB descriptor when a load is "always"), which spills a full reload.
+- With `PANVK_OQ_FOLD=1` the shadow pass is one batch (632 of 632 `first=1 last=1`), and
+  draw-less batches drop from 3.03 to 1.00 ms/frame; serialized fragment time 63.6 →
+  61.6 ms/frame. Live, alternated, 748 MHz pinned: default 11.57 / 11.49, OQ_FOLD alone
+  **11.90 / 12.00 fps (+3.6%)**.
+
+`PANVK_OQ_FOLD` is opt-in since 12-04 (Mesa b6b73d9, patch 0028): sampled CTS was clean
+apart from one non-reproducing flake, and the soak before making it default was cut
+short. Making it default needs that soak (query_pool, pipeline statistics, conditional
+rendering). Without folding, `CmdEndRendering` could also skip the extra batch when the
+current one already stored everything (its spill store is the final store when no
+draws follow); that would fix the shadow pass for any query pattern.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:

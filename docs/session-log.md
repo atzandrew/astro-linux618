@@ -1759,3 +1759,13 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   next leads are memory-side (shadow depth AFBC, RGBA16F blend bandwidth).
 - Faults during the session: only at qfps cap kills.
 
+## 2026-12-05 — Heaven shadow map: AFBC yes, split by query ends
+
+- FB log now prints depth/stencil formats and modifiers (debug patch refreshed). Heaven's
+  2048² shadow map is Z24S8 AFBC (tiled, sparse, solid colour), as ARM.
+- Default PanVK splits the shadow pass into the draws plus an empty reload/store batch
+  (1.44 ms/frame): a query end closes the batch, EndRendering opens another for the store.
+  `PANVK_OQ_FOLD=1` removes it (and 2 ms/frame of draw-less batches overall): Heaven
+  11.53 -> 11.95 fps (+3.6%, 2 alternated runs each). OQ_FOLD is still opt-in pending a CTS
+  soak.
+
