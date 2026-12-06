@@ -7,7 +7,7 @@
 NAME=$1 DELAY=$2 S=$3; shift 3
 mkdir -p /var/tmp/shots /var/tmp/kwin-headless-config
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-ICD=/var/tmp/panvk-v9-x5/share/vulkan/icd.d/panfrost_icd.aarch64.json
+ICD=${VKSHOT_ICD:-/var/tmp/panvk-v9-x5/share/vulkan/icd.d/panfrost_icd.aarch64.json}
 ENVS="PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 VK_ICD_FILENAMES=$ICD MESA_SHADER_CACHE_DISABLE=true $*"
 rm -f /var/tmp/shots/$NAME.png
 if [ "$S" = heaven ]; then

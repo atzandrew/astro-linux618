@@ -1,0 +1,2 @@
+[44415.944364] panfrost 13000000.gpu: Unhandled Page fault in AS2 at VA 0x000000000A001100
+[44415.948255] panfrost 13000000.gpu: js fault, js=0, status=JOB_BUS_FAULT, head=0xa99ab00, tail=0xa99ab00

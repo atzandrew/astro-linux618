@@ -1,0 +1,11 @@
+== off: 330 s, faults 1
+Skip         20501
+Pass         12466
+Fail         255
+total        33222
+== on: 336 s, faults 0
+Skip         20501
+Pass         12466
+Fail         255
+total        33222
+== differences off -> on

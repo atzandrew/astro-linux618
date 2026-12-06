@@ -1801,3 +1801,15 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   Tight varying packing (`PAN_VARY_PACK=1`, working tree only): vertex/tiler -6 to -15%,
   CTS 9,149 cases identical; candidate default. Astro `/var/tmp/panvk-v9` still ->
   `panvk-v9-wk` (no reorder yet). Overran the 3am stop: work ended ~01:30, report at 08:40.
+
+## 2026-12-06 — Defaults: primitive reorder, tight varyings, FAU-pair texture handles
+
+- Visual check (headless-KWin screenshots, `vk-shot.sh` + `shotcmp.py`): reorder + tight
+  varyings and then FAU pairs vs their controls, 9 samples + Heaven DX11: no artifacts.
+- Mesa e5cc8c5 (patch 0033): tight varying layout, PanVK v9 only. Mesa a8bc7d0 (patch
+  0034): constant texture handles as FAU pairs (`TEX_SINGLE ..., uN` as ARM), PanVK v9 only;
+  ssao SSAO pass 174 -> 124 instructions, computeparticles fragment -5.4%, ssao -1.7%.
+  CTS 33,222 texture/sampler cases identical. Heaven unchanged by all three (flat at
+  ~11.9-12.1 fps in alternated runs).
+- Astro `/var/tmp/panvk-v9` -> `panvk-v9-fp2` (weak kill + reorder + tight varyings + FAU
+  pairs). Faults only at Heaven cap kills.

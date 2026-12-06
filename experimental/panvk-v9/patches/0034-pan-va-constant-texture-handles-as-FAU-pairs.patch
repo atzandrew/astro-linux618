@@ -1,0 +1,149 @@
+From a8bc7d0684c74809588fa5b7926d3fc58adbdd7e Mon Sep 17 00:00:00 2001
+From: atzero <atzandrew@gmail.com>
+Date: Sun, 6 Dec 2026 11:39:05 -0800
+Subject: [PATCH] pan/va: constant texture handles as FAU pairs (PanVK v9)
+
+A TEX_* descriptor handle is a 64-bit source the instruction takes as two
+32-bit halves. When both are constants, va_lower_constants put the low half
+in a FAU slot or an IADD_IMM and the high half (0) in the LUT, and
+va_lower_split_64bit then copied both into a register pair: 2-3 moves per
+texture lookup. Put such pairs in an aligned FAU pair instead (reusing an
+existing one), which split lowering takes as is: TEX_SINGLE ..., uN, the form
+ARM's compiler uses. Behind fau.promote_immediate_pairs, set by PanVK v9
+only (gallium and other archs unchanged).
+
+Mali-G57 MC4: ssao's SSAO pass 174 -> 124 instructions; fragment ms per
+frame at 748 MHz computeparticles 21.4 -> 20.2, ssao 105.0 -> 103.2, Sponza
+7.62 -> 7.53. CTS, 33,222 texture/sampler/descriptor cases: identical per
+case, 0 GPU faults. PANVK_V9_NO_FAU_PAIR=1 turns it off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../bifrost/valhall/va_lower_constants.c      | 72 +++++++++++++++++++
+ src/panfrost/compiler/pan_compiler.h          |  3 +
+ src/panfrost/vulkan/panvk_vX_shader.c         |  9 +++
+ 3 files changed, 84 insertions(+)
+
+diff --git a/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c b/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
+index 086ba04..b04a462 100644
+--- a/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
++++ b/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
+@@ -250,9 +250,81 @@ va_resolve_swizzles(bi_context *ctx, bi_instr *I, unsigned s)
+    return value;
+ }
+ 
++/* A 64-bit source that the instruction takes as two 32-bit halves (TEX_*
++ * descriptor handles) with both halves constant goes to an aligned FAU pair,
++ * which va_lower_split_64bit accepts as is. Otherwise the low
++ * half ends up in a FAU slot or an IADD_IMM and the high half (0) in the LUT,
++ * and split lowering copies both into a register pair (2-3 moves per texture
++ * lookup). ARM's compiler passes these as a uniform pair (TEX_SINGLE ..., u6). */
++static int
++va_fau_pair(struct pan_fau_layout *fau, uint32_t lo, uint32_t hi)
++{
++   for (unsigned i = fau->reserved; i + 1 < fau->count; ++i) {
++      if (!(i & 1) && BITSET_TEST(fau->is_const, i) &&
++          BITSET_TEST(fau->is_const, i + 1) && fau->words[i].constant == lo &&
++          fau->words[i + 1].constant == hi)
++         return i;
++   }
++
++   unsigned pad = fau->count & 1;
++   if (pan_fau_available(fau) < 2 + pad)
++      return -1;
++   if (pad)
++      pan_fau_emit_const(fau, 0);
++   unsigned idx = pan_fau_emit_const(fau, lo);
++   pan_fau_emit_const(fau, hi);
++   return idx;
++}
++
++/* A source that is a known 32-bit constant: an immediate, or the LUT zero. */
++static bool
++va_src_const(bi_index src, uint32_t *value)
++{
++   if (src.neg || src.abs)
++      return false;
++   if (src.type == BI_INDEX_CONSTANT) {
++      *value = bi_apply_swizzle(src.value, src.swizzle);
++      return true;
++   }
++   if (src.type == BI_INDEX_FAU && src.value == BIR_FAU_IMMEDIATE &&
++       src.offset == 0 && src.swizzle == BI_SWIZZLE_H01) {
++      *value = 0;
++      return true;
++   }
++   return false;
++}
++
++static void
++va_lower_constant_pairs(bi_context *ctx, bi_instr *I)
++{
++   if (!ctx->inputs->fau.promote_immediates ||
++       !ctx->inputs->fau.promote_immediate_pairs)
++      return;
++
++   for (unsigned s = valhall_opcodes[I->op].nr_staging_srcs;
++        s + 1 < I->nr_srcs && s < 4; ++s) {
++      uint32_t lo, hi;
++      if (!va_src_const(I->src[s], &lo) || !va_src_const(I->src[s + 1], &hi))
++         continue;
++
++      struct va_src_info info = va_src_info(I->op, s);
++      if (info.size != VA_SIZE_64 || bi_count_read_registers(I, s) != 1)
++         continue;
++
++      int idx = va_fau_pair(ctx->info.fau, lo, hi);
++      if (idx < 0)
++         return;
++
++      I->src[s] = bi_fau((enum bir_fau)(BIR_FAU_UNIFORM | (idx >> 1)), false);
++      I->src[s + 1] = bi_fau((enum bir_fau)(BIR_FAU_UNIFORM | (idx >> 1)), true);
++      ++s;
++   }
++}
++
+ void
+ va_lower_constants(bi_context *ctx, bi_instr *I, struct hash_table_u64 *counts, uint32_t min_fau_count)
+ {
++   va_lower_constant_pairs(ctx, I);
+    bi_builder b = bi_init_builder(ctx, bi_before_instr(I));
+ 
+    bi_foreach_src(I, s) {
+diff --git a/src/panfrost/compiler/pan_compiler.h b/src/panfrost/compiler/pan_compiler.h
+index 2b02cf6..8e89d94 100644
+--- a/src/panfrost/compiler/pan_compiler.h
++++ b/src/panfrost/compiler/pan_compiler.h
+@@ -64,6 +64,9 @@ struct pan_compile_inputs {
+       uint32_t pushable_ubos;
+       /* Whether the backend may promote immediates into the FAU */
+       bool promote_immediates;
++      /* Whether constant 64-bit sources split in two halves (texture
++       * descriptor handles) may go to an aligned FAU pair (Valhall) */
++      bool promote_immediate_pairs;
+    } fau;
+ };
+ 
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index e8b1db3..ea1537c 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -2544,6 +2544,15 @@ panvk_compile_nir(struct panvk_device *dev, nir_shader *nir,
+     * promoted constants. */
+    input.fau.reserved = shader->fau.total_count * 2;
+    input.fau.promote_immediates = true;
++#if PAN_ARCH == 9
++   /* Constant texture handles as FAU pairs (TEX_SINGLE ..., uN as ARM's
++    * compiler), no moves into a register pair: ssao SSAO pass 174 -> 124
++    * instructions; fragment ms at 748 MHz computeparticles 21.4 -> 20.2,
++    * ssao 105.0 -> 103.2, Sponza 7.62 -> 7.53. CTS 33,222 texture/sampler
++    * cases identical. PANVK_V9_NO_FAU_PAIR=1 turns it off (control; not in
++    * the shader cache key, use with MESA_SHADER_CACHE_DISABLE=true). */
++   input.fau.promote_immediate_pairs = !getenv("PANVK_V9_NO_FAU_PAIR");
++#endif
+ 
+    struct util_dynarray binary = UTIL_DYNARRAY_INIT;
+    pan_shader_compile(nir, &input, &binary, &shader->info);
+-- 
+2.56.1
+

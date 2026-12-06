@@ -1,0 +1,30 @@
+09:31:06 base: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-fpbase
+heaven 1: xm-r10-base-1: 12.02 fps (window 30-50 s, 9 samples, sd 1.31)
+heaven 2: xm-r10-base-2: 12.11 fps (window 30-50 s, 9 samples, sd 1.16)
+heaven 3: xm-r10-base-3: 12.07 fps (window 30-50 s, 9 samples, sd 1.38)
+| shadowmappingcascade | 21.2 | 748 | 42.88 | 3.90 | 47.15 |
+| gltfscenerendering | 91.6 | 748 | 7.63 | 2.73 | 10.92 |
+| computeparticles | 31.8 | 748 | 21.41 | 11.87 | 31.45 |
+| instancing | 63.2 | 748 | 5.10 | 10.10 | 15.81 |
+| ssao | 9.2 | 748 | 104.94 | 2.83 | 108.47 |
+| deferred | 46.2 | 748 | 18.39 | 3.09 | 21.65 |
+09:39:12 fpair: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-fpair PAN_FAU_PAIR=1
+heaven 1: xm-r10-fpair-1: 11.87 fps (window 30-50 s, 9 samples, sd 1.37)
+heaven 2: xm-r10-fpair-2: 11.94 fps (window 30-50 s, 10 samples, sd 1.22)
+heaven 3: xm-r10-fpair-3: 12.17 fps (window 30-50 s, 10 samples, sd 1.36)
+| shadowmappingcascade | 22.9 | 748 | 39.49 | 3.82 | 43.75 |
+| gltfscenerendering | 91.0 | 748 | 7.53 | 2.73 | 10.99 |
+| computeparticles | 33.0 | 748 | 20.24 | 11.83 | 30.29 |
+| instancing | 63.3 | 748 | 5.12 | 10.15 | 15.79 |
+| ssao | 9.4 | 748 | 103.23 | 2.61 | 105.91 |
+| deferred | 43.9 | 748 | 18.52 | 3.09 | 22.77 |
+09:47:20 base2: MESA_SHADER_CACHE_DIR=/var/tmp/mcache-fpbase
+heaven 1: xm-r10-base2-1: 11.67 fps (window 30-50 s, 9 samples, sd 1.21)
+heaven 2: xm-r10-base2-2: 11.65 fps (window 30-50 s, 10 samples, sd 1.43)
+heaven 3: xm-r10-base2-3: 11.79 fps (window 30-50 s, 9 samples, sd 0.89)
+| shadowmappingcascade | 21.2 | 748 | 42.84 | 3.89 | 47.09 |
+| gltfscenerendering | 91.4 | 748 | 7.61 | 2.73 | 10.94 |
+| computeparticles | 31.8 | 748 | 21.36 | 11.82 | 31.42 |
+| instancing | 63.5 | 748 | 5.14 | 10.19 | 15.74 |
+| ssao | 9.2 | 748 | 105.47 | 2.64 | 108.31 |
+| deferred | 46.2 | 748 | 18.37 | 3.10 | 21.64 |

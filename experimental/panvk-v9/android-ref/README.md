@@ -849,6 +849,23 @@ experiment in `va_lower_constants.c`): when both 32-bit halves of a split 64-bit
 instancing 801 → 797 (`data/sweeps/fp-disasm/`). Timing (round 10) and CTS (round 11,
 33,222 texture/sampler cases) queued.
 
+Round 10 (`xm-round10.cfg`): fragment ms base → FAU pairs: computeparticles 21.41 → 20.24,
+ssao 104.94 → 103.23, Sponza 7.63 → 7.53, instancing and deferred unchanged (smc landed in
+its faster mode, 39.5 ms, not comparable); Heaven 11.87 / 11.94 / 12.17 vs base 12.02 /
+12.11 / 12.07 and base2 11.67 / 11.65 / 11.79 (noise). Round 11 CTS (`chain-r11.sh`, 33,222
+cases: half of `texture.*` and the GLSL texture functions/gather, samples of sampler,
+shader_access, descriptor_buffer): identical per case (12,466 pass, 255 fail both), no
+faults with the change (1 in the control run). Screenshots (`VKSHOT_ICD=... vk-shot.sh`,
+8 samples + Heaven, `PANVK_V9_NO_FAU_PAIR=1` vs default): identical where nothing moves,
+no artifacts. **Default since 2026-12-06 12:10: Mesa a8bc7d0 (patch 0034)**, gated by a new
+compiler input `fau.promote_immediate_pairs` that only PanVK v9 sets (gallium unchanged);
+Astro `/var/tmp/panvk-v9` -> `panvk-v9-fp2`.
+
+What remains in the SSAO pass: 2 moves per lookup that copy the (x, y) coordinate into a
+consecutive register pair for the staging source, since the same offsets are combined in
+a grid (`data/sweeps/fp-disasm/`). Removing those means computing each coordinate pair in
+place (RA/scheduling), a larger job; the fused `VAR_TEX` path is the other open lead.
+
 ## Conclusion (updated 2026-12-05 11:45 PST with the Linux busy times)
 
 Per the decision rule in `../android-reference.md`, at the same 748 MHz clock:

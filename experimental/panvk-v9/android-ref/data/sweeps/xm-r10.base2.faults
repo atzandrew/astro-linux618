@@ -1,0 +1,2 @@
+[45389.477151] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x0000000037E3C700
+[45389.481128] panfrost 13000000.gpu: js fault, js=0, status=JOB_BUS_FAULT, head=0x8fc40c80, tail=0x8fc40c80

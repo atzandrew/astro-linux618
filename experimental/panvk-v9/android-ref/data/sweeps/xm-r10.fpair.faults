@@ -1,0 +1,54 @@
+[44416.993802] panfrost 13000000.gpu: gpu sched timeout, js=0, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=0000000099c5d061
+[44416.995829] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000003B3A4E98
+[44416.999693] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x2ab51480, tail=0x2ab51480
+[44417.889866] panfrost 13000000.gpu: gpu sched timeout, js=0, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=0000000069fbcc0c
+[44417.891755] panfrost 13000000.gpu: Unhandled Page fault in AS1 at VA 0x000000003B3A4080
+[44417.895785] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x2ab52780, tail=0x2ab52780
+[44418.405905] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7301, status=0x48, head=0x2ab52780, tail=0x2ab52780, sched_job=00000000bb033cfc
+[44418.407778] WARNING: CPU: 0 PID: 180116 at panfrost_gpu.c:99 panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[44418.408176] Workqueue: panfrost-reset drm_sched_job_timedout [gpu_sched]
+[44418.408238] pc : panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[44418.408263] lr : panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[44418.408515]  panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost] (P)
+[44418.408542]  panfrost_device_reset+0x18/0x58 [panfrost]
+[44418.408566]  panfrost_reset+0x190/0x2d4 [panfrost]
+[44418.408933] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000003B3A5F18
+[44418.413086] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x2ab75400, tail=0x2ab75400
+[44419.105986] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=0000000030f0238c
+[44702.995912] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x0000000037403000
+[44703.000126] panfrost 13000000.gpu: js fault, js=0, status=JOB_BUS_FAULT, head=0x906d1c80, tail=0x906d1c80
+[44703.513692] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7300, status=0x0, head=0x906d1480, tail=0x906d1480, sched_job=000000002f5c43a5
+[44703.516011] panfrost 13000000.gpu: Unhandled Page fault in AS1 at VA 0x000000002AB34840
+[44703.520327] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x906d3000, tail=0x906d3000
+[44704.025774] panfrost 13000000.gpu: gpu sched timeout, js=0, config=0x7300, status=0x0, head=0xa024800, tail=0xa024800, sched_job=00000000cdef15d3
+[44704.027747] WARNING: CPU: 3 PID: 171620 at panfrost_gpu.c:99 panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[44704.028491] Workqueue: panfrost-reset drm_sched_job_timedout [gpu_sched]
+[44704.028596] pc : panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[44704.028643] lr : panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost]
+[44704.029133]  panfrost_gpu_soft_reset+0x13c/0x1e0 [panfrost] (P)
+[44704.029185]  panfrost_device_reset+0x18/0x58 [panfrost]
+[44704.029232]  panfrost_reset+0x190/0x2d4 [panfrost]
+[44704.030108] panfrost 13000000.gpu: Unhandled Page fault in AS1 at VA 0x000000002AB34E18
+[44704.034182] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8ee88d00, tail=0x8ee88d00
+[44704.537827] panfrost 13000000.gpu: gpu sched timeout, js=0, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=00000000eece1c22
+[44704.539937] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000002AB347E8
+[44704.544065] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8ee89f00, tail=0x8ee89f00
+[44705.049904] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7300, status=0x48, head=0x8ee89f00, tail=0x8ee89f00, sched_job=00000000bfe9c607
+[44705.052231] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000002AB36AF8
+[44705.056327] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8ee98100, tail=0x8ee98100
+[44705.561933] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7300, status=0x48, head=0x8ee98100, tail=0x8ee98100, sched_job=00000000bfe38c0c
+[44803.503578] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x0000000037AC0000
+[44803.507553] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8e664b00, tail=0x8e664b00
+[44804.034644] panfrost 13000000.gpu: gpu sched timeout, js=0, config=0x7b00, status=0x0, head=0x8e663e00, tail=0x8e663e00, sched_job=00000000faa9240d
+[44804.036934] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000002AB36AA0
+[44804.041029] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8e665180, tail=0x8e665180
+[44804.546664] panfrost 13000000.gpu: gpu sched timeout, js=0, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=00000000e91ae3bc
+[44804.548639] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000002AB369F0
+[44804.552740] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8e666480, tail=0x8e666480
+[44805.058685] panfrost 13000000.gpu: gpu sched timeout, js=0, config=0x0, status=0x0, head=0x0, tail=0x0, sched_job=0000000073156509
+[44805.060461] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000002AB35760
+[44805.064694] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8e647780, tail=0x8e647780
+[44805.570728] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7b00, status=0x48, head=0x8e647780, tail=0x8e647780, sched_job=00000000210726ef
+[44805.572920] panfrost 13000000.gpu: Unhandled Page fault in AS0 at VA 0x000000002AB34F78
+[44805.577022] panfrost 13000000.gpu: js fault, js=1, status=JOB_BUS_FAULT, head=0x8e649d80, tail=0x8e649d80
+[44806.082844] panfrost 13000000.gpu: gpu sched timeout, js=1, config=0x7b00, status=0x48, head=0x8e649d80, tail=0x8e649d80, sched_job=000000001edb108b
