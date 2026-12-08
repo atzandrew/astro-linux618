@@ -259,9 +259,78 @@ Installed on the Cosmo: Mesa +astro5 (held) and
 /usr/lib/firefox/defaults/pref/cosmo-webrender.js (gemini-debian
 overlay-cosmo; both images now install out/mesa-astro = +astro5).
 
-Open on the Cosmo: rotating text n=10 stays at ~11 fps (84 ms frames;
-Astro 59) and Canvas Lines c=1 still has ~1 in 5 frames over 25 ms (33 ms
-p90); not profiled yet.
+### Cosmo: rotating text is glyph rasterization (profiled, 2026-12-01)
+
+Rotating text n=10 then ran 10-18 fps (Astro 59). Profiled with
+tools/browser-bench/glyph-perf.sh (fresh instance, perf of the
+WrGlyphRasterizer thread; at perf_event_paranoid 2 use
+`--all-user -e cpu-clock:u -g --user-callchains` on own processes):
+
+- Not the GPU: Renderer thread 26 %; PAN_MESA_DEBUG=perf shows only normal
+  "Gallium flush" (578 in 14 s), no blit flushes.
+- Not the power profile: cosmo-saver and Balanced both give 17.6-18.5 fps.
+- WrGlyphRasterizer uses 80 % of one big core: 60 % FreeType, 30 % libxul,
+  7 % libc.
+- The lever is the fontconfig hint style (test instance via
+  FONTCONFIG_FILE; DPR 2, viewport 1080x439):
+
+  | hintstyle / rgba | fps n=10 | glyph-thread samples in 8 s |
+  |---|---|---|
+  | slight / none (Cosmo default then) | 17.6 | 12552 |
+  | slight / rgb | 9.9 | 14364 |
+  | full / none | 49.8 | 5429 |
+  | full / rgb (the Astro's Plasma setting) | 37.8 | 6887 |
+
+  Same font (Noto Sans Regular) and libfreetype6 2.13.3+dfsg-1+deb13u2 on
+  both devices. WebRender (gfx/wr/wr_glyph_rasterizer/src/platform/unix/
+  font.rs:486) turns hinting off for rotated/skewed transforms, so hint style
+  mattering means the glyphs are rasterized hinted and untransformed, and
+  rasterized again as the text moves.
+
+Installed: full hinting system-wide (gemini-debian 5cf50ad,
+/etc/fonts/conf.d/11-cosmo-hinting-full.conf + /etc/xdg/kdeglobals).
+Rotating text n=10 17.6 -> 49.6 fps, n=100 ~1 -> 11.3 fps.
+
+### Cosmo: MotionMark 1.3 (2026-12-01)
+
+cosmo-balanced, battery 46 %, page untouched; Firefox 161 with Mesa +astro5
+and the prefs checked in the instance; Chromium 156. Run without
+mm-quiet.sh's GPU watchdog (it reads panfrost fdinfo engine times, which
+stay 0 unless .../13040000.gpu/profiling = 1, and killed a healthy run).
+
+| | Firefox 161 | Chromium 156 | Astro FF / Cr ratio |
+|---|---|---|---|
+| **Score** | **209.70** | **212.54** | 0.92 |
+| Multiply | 139.43 | 352.85 | 0.34 |
+| Canvas Arcs | 335.31 | 421.09 | 1.13 |
+| Leaves | 80.19 | 190.28 | 0.62 |
+| Paths | 2166.08 | 4269.79 | 0.24 |
+| Canvas Lines | 1150.38 | 5622.12 | 0.23 |
+| Images | 68.68 | 13.42 | 3.7 |
+| Design | 33.14 | 35.18 | 0.65 |
+| Suits | 175.87 | 12.99 | 16 |
+
+(Astro ratios: Finding 5's Firefox 161 run over the Results table's
+Chromium run.) The Firefox gaps are the same tests as on the Astro, so they
+are probably Firefox-side; that is inferred from the pattern, not profiled
+on the Cosmo. Leaves is relatively worse on the Cosmo (0.42 vs 0.62).
+
+### Cosmo: still open
+
+- Why the glyph cache keeps rasterizing moving text again (both devices;
+  matters more on the Cosmo's slower CPU). Rotating text n=10 is 49.6 fps
+  vs the Astro's 59.
+- Canvas Lines c=1 has ~1 in 5 frames over 25 ms (33 ms p90) on Firefox
+  161 + prefs; the Astro has 0 missed with the same setup. Not profiled.
+  Candidates: GPU devfreq (simple_ondemand swings 300-900 MHz; clock
+  changes, not low clock, caused KWin drag drops, cosmo-linux618
+  session-log "Plasma frame pacing"), CPU power profile.
+- Display memory QoS not checked: the Astro's RDMA ultra/urgent thresholds
+  left by LK starved the GPU (AGENTS.md); whether the Cosmo's LK leaves
+  similar OVL/RDMA settings is unknown.
+- Side bug: after suspend/resume CPUs 4-7 come back with scaling_max_freq
+  2106 MHz while tuned still says cosmo-saver (limits not reapplied);
+  check the profile before benchmark runs.
 
 Mistake to avoid: Mozilla's Firefox main process is `firefox-bin`
 (`pkill -x firefox` misses it); a leftover instance keeps Marionette port
