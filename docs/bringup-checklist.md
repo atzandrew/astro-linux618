@@ -49,7 +49,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 
 | | Block | Part / location | Mainline | Notes | Order |
 |---|---|---|---|---|---|
-| ✅ | Charger | MT6360 PMU `@34` (i2c5), INT GPIO24 | fix (`mt6360-charger` delta: input/charge current from BC1.2 type + Type-C/PD supplier, stock table) | non-standard 2.0 A, DCP 3.2 A in / 2.05 A, SDP 0.5 A (boot-tc1 2026-12-16); **CV 4.35 V from LK, stock 4.40 V** (to-do: monitored-battery); no temperature guard (user) | 4 |
+| ✅ | Charger | MT6360 PMU `@34` (i2c5), INT GPIO24 | fix (`mt6360-charger` delta: input/charge current from BC1.2 type + Type-C/PD supplier, stock table) | non-standard 2.0 A, DCP 3.2 A in / 2.05 A, SDP 0.5 A (boot-tc1 2026-12-16); CV 4.40 V = stock battery_cv via monitored-battery (boot-cv1); no temperature guard (user) | 4 |
 | ✅ | Battery level | MT6359P AUXADC VBAT/IBAT + BAT_TEMP NTC (bat3b: generic-adc-battery + adc-battery-helper, stock OCV tables) | yes + deltas (`docs/pmic-plan.md` step 3) | coulomb-counter FG driver later (new); 5–20 % band coarse | 5 |
 | 🔶 | Type-C / PD | MT6360 TCPC `@4e` (i2c5), INT GPIO25 | fix (`tcpci_mt6360` never wrote the alert mask; connector `self-powered`) | sink + data device only (boot-tc1 2026-12-16); PD charger not tried yet; DRP/host mode with the USB host work | 5 |
 | ⬜ | Second USB-C port | FUSB301A `@25` (i2c6), vendor uswitch / aeonusb mux (GPIO13/127) | new (Cosmo `cosmo-fusb301a`) | left port; host mode | 7 |

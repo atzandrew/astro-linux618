@@ -1950,3 +1950,11 @@ Session closed 18:30; state in HANDOFF "Session end state".
   2.0 A. Battery 91 % at VBAT 4.34 V = LK's CV 4.35 V, so it tapered (IBUS 312 mA, VBUS
   4.78 V): the 2 A draw itself is still to be seen at a low charge level. The 4.40 V CV
   item (0c) matters here.
+- **Charge voltage 4.40 V** (to-do 0c): stock `battery_cv` 0x432380 = 4.40 V is what the
+  vendor mtk_charger.c uses between 10 and 45 C (line 984; jeita_temp_t2_to_t3_cv 4.34 V
+  is never used there); the battery's OCV table rests at 4.379 V when full. Delta: the
+  charger reads `constant-charge-voltage-max-microvolt` through `monitored-battery` at
+  probe and writes VOREG (mainline never did, LK's 4.35 V stayed). Battery node 4350000 ->
+  4400000 (adc-battery-helper's Full threshold follows). No 45 C reduction (user).
+  **boot-cv1.img** `4360e51f…` (kernel #35), flashed by the user 09:10: CHG_CTRL4 0x314
+  0x5a -> 0x64, constant_charge_voltage 4400000, 0xa12 0x21e0, tripwire OK, TCPC attached.

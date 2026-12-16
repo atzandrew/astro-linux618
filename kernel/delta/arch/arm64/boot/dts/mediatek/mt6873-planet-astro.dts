@@ -326,13 +326,18 @@
 	 * table's own Qmax down to SHUTDOWN_GAUGE0_VOLTAGE 3.40 V; internal
 	 * resistance = median of the 25 C resistance column (90 mOhm) +
 	 * R_FG_VALUE 5 mOhm + FG_METER_RESISTANCE 10 mOhm, as stock's IR
-	 * compensation adds them; temperature scaling = median per table. The charger runs CV 4.35 V (LK's
-	 * setting, mt6360-chg); stock battery_cv is 4.40 V.
+	 * compensation adds them; temperature scaling = median per table. Charge voltage: see
+	 * constant-charge-voltage-max below (LK left 4.35 V until 2026-12-16).
 	 */
 	battery: battery {
 		compatible = "simple-battery";
 		voltage-min-design-microvolt = <3400000>;
-		constant-charge-voltage-max-microvolt = <4350000>;
+		/*
+		 * Stock battery_cv 4.40 V (vendor mtk_charger.c uses it between
+		 * 10 and 45 C; the OCV table rests at 4.379 V when full). The
+		 * charger reads it through monitored-battery (2026-12-16).
+		 */
+		constant-charge-voltage-max-microvolt = <4400000>;
 		factory-internal-resistance-micro-ohms = <105000>;
 		resistance-temp-table = <50 60>, <25 100>, <10 100>, <0 566>, <(-10) 1024>;
 		ocv-capacity-celsius = <25 50 10 0 (-10)>;
@@ -1161,6 +1166,8 @@
 			richtek,vinovp-microvolt = <6500000>;
 			/* Type-C/PD current from tcpm (mt6360_charger delta) */
 			power-supplies = <&mt6360_tcpc>;
+			/* charge voltage (mt6360_charger delta) */
+			monitored-battery = <&battery>;
 
 			usb-otg-vbus-regulator {
 				regulator-name = "mt6360-otg-vbus";

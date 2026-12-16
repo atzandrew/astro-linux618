@@ -263,7 +263,7 @@ Next candidates:
    at boot (`docs/wifi-stock.md`). **Bluetooth: working** (hci_stp +
    astro-bt.service, unit BD address; session log 2026-11-25). Next: pairing/A2DP test, GPS. Rootfs to-dos: ping
    (ping_group_range), smaller image.
-0c. **To-do: charge voltage 4.40 V** (user, 2026-11-25: queued, not
+0c. ~~**To-do: charge voltage 4.40 V**~~ **done 2026-12-16** (boot-cv1, monitored-battery). (user, 2026-11-25: queued, not
    urgent). LK sets CV 4.35 V every boot (`mt6360_set_cv: cv = 4350`);
    stock Android raises it to `battery_cv` 4.40 V in 10–45 °C. Mainline
    `mt6360_charger` never writes VOREG. Plan: upstreamable delta so it

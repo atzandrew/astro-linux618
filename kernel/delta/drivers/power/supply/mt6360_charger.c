@@ -885,6 +885,28 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 				     "Failed to register power supply dev\n");
 
 
+	/*
+	 * Charge voltage from the monitored battery (Astro delta,
+	 * 2026-12-16): mainline never wrote VOREG, so the bootloader's value
+	 * stayed (LK: 4.35 V; the Astro's stock battery_cv is 4.40 V).
+	 */
+	{
+		struct power_supply_battery_info *bi;
+
+		if (!power_supply_get_battery_info(mci->psy, &bi) &&
+		    bi->constant_charge_voltage_max_uv > 0) {
+			union power_supply_propval cv = {
+				.intval = bi->constant_charge_voltage_max_uv,
+			};
+
+			ret = mt6360_charger_set_cv(mci, &cv);
+			if (ret)
+				return dev_err_probe(&pdev->dev, ret, "Failed to set CV\n");
+			mt6360_charger_get_cv(mci, &cv);
+			dev_info(&pdev->dev, "charge voltage %d uV (battery)\n", cv.intval);
+		}
+	}
+
 	ret = mt6360_chg_irq_register(pdev);
 	if (ret)
 		return dev_err_probe(&pdev->dev, ret, "Failed to register irqs\n");
