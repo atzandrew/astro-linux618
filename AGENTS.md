@@ -41,6 +41,18 @@ History and receipts: `docs/session-log.md`.
   (BUCK2, LDO6, LDO7) and BUCK1 are MT6360 rails: always-on in the DTS,
   ranges audited against LK's voltages (session log "chg2").
 - **pwrap + MT6359P + Esc key** (pmicB): see next candidates 0.
+**State 2026-12-16 (docs/session-log.md, 12-15/12-16 entries):** boot_a =
+boot-cv1 (kernel #35, release 6.18.58-astro-tr2 with trace.config): mtk-smi
+bind-race fix (the mtk_vcodec_dec boot loop), volume keys, slide =
+SW_TABLET_MODE, keyboard light off at boot (`astro.ledcodes=1` for codes),
+MT6360 TCPC (tcpci_mt6360 alert-mask fix), charger current from BC1.2 +
+Type-C, CV 4.40 V. Lock screen Restart/Shut Down = dpkg-divert on the device
+(not in gemini-debian yet). **Staged, not flashed: boot-ur1** (RTC with the
+1968 year base; left USB-C host via astro-fusb301a + mtu3 host-role deltas +
+xHCI child); its module tree is already installed. Next: flash ur1, plug a
+USB device into the left port. Runtime DT overlays for no-flash tests:
+tools/dt-overlay-test. Wi-Fi connects only after a Plasma login (KWallet PSK).
+
 - **Driver policy (user, 2026-11-25):** mainline drivers and bindings,
   small upstreamable deltas; vendor BSP is a reference for values only;
   shell register pokes are for learning, never the fix.
