@@ -35,7 +35,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 | ✅ | Volume keys | keypad `kp@10010000` (stock `kpd-hw-init-map` = VOLDOWN, VOLUP) | yes (`mt6779-keypad`, `mediatek,mt6873-keypad`) | 3x3, 32 ms = LK's KP_SEL/debounce; boot-ks1 2026-12-16 | 3 |
 | ✅ | Slide sensor (hall) | GPIO1, low = closed (vendor `hall.c`) | yes (`gpio-keys`) | SW_TABLET_MODE, not SW_LID (closed = phone mode; user 2026-12-16); boot-ks1 | 3 |
 | ✅ | Root filesystem | UFS `userdata` (sdc56) | — | Debian 13 + Plasma via gemini-debian `DEVICE=astro`; only sdc + sdc56 writable | **2** |
-| ⬜ | RTC | MT6359P RTC | yes (`rtc-mt6397`) | check the vendor year encoding (Cosmo needed a delta) | 4 rule 5 |
+| 🔶 | RTC | MT6359P RTC (0x588) | yes + Cosmo delta (year base 1968) | runtime-tested 2026-12-16 (read + NTP write, TC_YEA 58 kept); in boot-ur1, not flashed | 4 rule 5 |
 | ⬜ | Regulators audit | MT6359P + MT6315 (CPU/GPU bucks via SPMI) | yes | every rail vs stock before any regulator driver binds; Cosmo: regulators row (VEMC lesson) | 4 rule 5 |
 | ✅ | cpufreq / DVFS | MT6315@6 Vproc, MT6359P VSRAM_PROC1/2, ARMPLL/CCIPLL | mediatek-cpufreq + mtk-cci-devfreq (mt6873 data), clk deltas | stock FY tables to 2.0 GHz, CCI map; C1-C4 passed 2026-11-26 (`docs/cpufreq-stock.md`) | 5 |
 | ✅ | Thermal | LVTS (MT6873 stock sequence) | fix (lvts delta) | 17 zones, passive 85 °C / critical 100 °C; GPU throttling (docs/thermal-stock.md) | 5 |
@@ -52,8 +52,8 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 | ✅ | Charger | MT6360 PMU `@34` (i2c5), INT GPIO24 | fix (`mt6360-charger` delta: input/charge current from BC1.2 type + Type-C/PD supplier, stock table) | non-standard 2.0 A, DCP 3.2 A in / 2.05 A, SDP 0.5 A (boot-tc1 2026-12-16); CV 4.40 V = stock battery_cv via monitored-battery (boot-cv1); no temperature guard (user) | 4 |
 | ✅ | Battery level | MT6359P AUXADC VBAT/IBAT + BAT_TEMP NTC (bat3b: generic-adc-battery + adc-battery-helper, stock OCV tables) | yes + deltas (`docs/pmic-plan.md` step 3) | coulomb-counter FG driver later (new); 5–20 % band coarse | 5 |
 | 🔶 | Type-C / PD | MT6360 TCPC `@4e` (i2c5), INT GPIO25 | fix (`tcpci_mt6360` never wrote the alert mask; connector `self-powered`) | sink + data device only (boot-tc1 2026-12-16); PD charger not tried yet; DRP/host mode with the USB host work | 5 |
-| ⬜ | Second USB-C port | FUSB301A `@25` (i2c6), vendor uswitch / aeonusb mux (GPIO13/127) | new (Cosmo `cosmo-fusb301a`) | left port; host mode | 7 |
-| ⬜ | USB host mode | SSUSB xhci | fix | VBUS source per port | 7 |
+| 🔶 | Second USB-C port | FUSB301A `@25` (i2c6), mux GPIO13+127, left 5 V GPIO126, left VBUS to charger rail GPIO34 (low) | new (`astro-fusb301a`, after cosmo-fusb301a) | driver runtime-tested (DRP, GPIO34 high); in boot-ur1; device enumeration not tried; HDMI on this port not handled | 7 |
+| 🔶 | USB host mode | SSUSB xHCI as mtu3 child | fix (mtu3 host-role deltas from the Cosmo) | xHCI + role switch work in boot order (runtime, 2026-12-16); left port via astro-fusb301a; right-port host (MT6360 OTG boost) not done | 7 |
 | ⬜ | Wireless charging | Aeon enable GPIO | check | | later |
 
 ## Display and input

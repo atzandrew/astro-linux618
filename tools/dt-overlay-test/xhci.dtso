@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Runtime test overlay (2026-12-16): xHCI child for the SSUSB (mtu3) node,
+ * as the board DTS of boot-ur1. Apply, then unbind/bind 11201000.usb so
+ * mtu3 populates it.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/clock/mt8192-clk.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+&{/soc/usb@11201000} {
+	ranges = <0 0 0 0x11200000 0 0x3f00>;
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	usb@0 {
+		compatible = "mediatek,mt8192-xhci", "mediatek,mtk-xhci";
+		reg = <0 0 0 0x1000>;
+		reg-names = "mac";
+		interrupts = <GIC_SPI 97 IRQ_TYPE_LEVEL_HIGH 0>;
+		assigned-clocks = <&topckgen CLK_TOP_USB_TOP_SEL>,
+				  <&topckgen CLK_TOP_SSUSB_XHCI_SEL>;
+		assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL_D5_D4>,
+					 <&topckgen CLK_TOP_UNIVPLL_D5_D4>;
+		clocks = <&infracfg CLK_INFRA_SSUSB>,
+			 <&apmixedsys CLK_APMIXED_USBPLL>,
+			 <&clk26m>,
+			 <&clk26m>,
+			 <&infracfg CLK_INFRA_SSUSB_XHCI>;
+		clock-names = "sys_ck", "ref_ck", "mcu_ck", "dma_ck",
+			      "xhci_ck";
+		mediatek,u3p-dis-msk = <0x1>;
+	};
+};

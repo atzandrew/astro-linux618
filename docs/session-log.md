@@ -1958,3 +1958,58 @@ Session closed 18:30; state in HANDOFF "Session end state".
   4400000 (adc-battery-helper's Full threshold follows). No 45 C reduction (user).
   **boot-cv1.img** `4360e51f…` (kernel #35), flashed by the user 09:10: CHG_CTRL4 0x314
   0x5a -> 0x64, constant_charge_voltage 4400000, 0xa12 0x21e0, tripwire OK, TCPC attached.
+
+## 2026-12-16 09:15-  — RTC and left USB-C host (autonomous, no flashes)
+
+- **RTC**: MT6359P RTC at 0x588 (mainline rtc-mt6397, MT6358 layout, MFD cell
+  `mt6359-rtc` exists, binds only by DT node). Live TC_YEA 0x3a = 58: years since 1968
+  (Astro 4.14 mtk_rtc_common.c RTC_MIN_YEAR 1968, as the Cosmo); UTC; TC_MTH upper bits =
+  read-only RTC_MACRO_ID. rtc-mt6397 probe writes nothing; writes = time/alarm/IRQ_EN/
+  WRTGR inside 0x588-0x5c8. Cosmo delta (`mediatek,rtc-year-base-1968`) copied:
+  `kernel/delta/drivers/rtc/rtc-mt6397.c` + `include/linux/mfd/mt6397/rtc.h`. Runtime
+  overlay test (tools/dt-overlay-test/rtc.dtso): rtc0 read 2026-12-16 17:18:02 UTC (41 s
+  fast); RTC_SYSTOHC (NTP synced) then wrote it: diff 0, TC_YEA still 0x3a. DTS `rtc` node
+  under the PMIC, CONFIG_RTC_DRV_MT6397=y; build-boot-img.sh: RTC rule (pinned sources,
+  exact node), RTC removed from the forbidden list.
+- **Left USB-C port** (vendor drivers/input/aeonusb, uswitch, typec/fusb302/usb_typec.c,
+  aeon_gpio.dtsi): one SSUSB controller; GPIO13 (usb_sw) + GPIO127 (hdmi_usb_sw) high =
+  USB 2 data left; FUSB301A on i2c6 0x25 (0x11f01000, 100 kHz, SCL6/SDA6 GPIO200/201 muxed
+  by LK), stock mode DRP; left device detect = EINT GPIO94 (usbl_det), left charger =
+  EINT GPIO17 (usbl_charger_state); stock host path never starts the MT6360 boost
+  (tcpc_otg_enable = mt_usbhost_connect only; MTK_USB_IDDIG off).
+  Measured with the FUSB301A VBUSOK bit, nothing plugged in (i2c6 overlay, gpiod):
+  **GPIO34 (usbl_chg_en) low connects the left VBUS to the internal VBUS rail** (LK leaves
+  it low: the right port's 5 V from LivingWall was on the left port; stock normal boot
+  sets it high), and with GPIO34 high **GPIO126 (sil9022_hdmi_pwren) alone puts 5 V on the
+  left VBUS**; GPIO99 and GPIO18 do nothing for VBUS. FUSB301A power-on mode = sink only
+  (0x04), DEVICE_ID 0x12. (First tests were confounded by the GPIO34 path.)
+- New driver `kernel/delta/drivers/usb/misc/astro-fusb301a.c` (Kconfig/Makefile delta,
+  CONFIG_USB_ASTRO_FUSB301A=y), after cosmo-fusb301a: FUSB301A reset + DRP, 1 s poll;
+  sink attached -> GPIO34 high, GPIO126 on, role host, 200 ms, mux high; detach -> back;
+  source (charger) attached -> GPIO34 low while not host. Live test as a module (overlay
+  fusb.dtso): probes ("id 0x12, DRP"), GPIO34 high at probe (left backfeed gone), idle.
+- mtu3 host role (Cosmo ef81440, host parts only, no sleep re-init):
+  `kernel/delta/drivers/usb/mtu3/{mtu3_dr.c,mtu3.h,mtu3_host.c}`: PHY IDDIG via
+  phy_set_mode on role switch, VBUS state tracking, no VBUS at OTG probe. tphy unchanged
+  (mainline u2_phy_instance_set_mode drives IDDIG). DTS: xHCI child `usb_host: usb@0`
+  in ssusb (mt8195 layout, mt8192 xhci clocks, u3p-dis-msk), i2c6 + `usb-c@25`.
+- **boot-ur1.img** `7b29b4f4…` staged (RTC + left host), module tree installed on the
+  device (`/var/tmp/modroot-ur1.tar`, old `/var/tmp/modules-tr2-before-ur1.tar`). Not
+  flashed. Device test needs a USB device in the left port.
+- xHCI child preview on the cv1 kernel (tools/dt-overlay-test/xhci.dtso): applying it
+  while mtu3 was bound let xhci-mtk probe the new child on its own first; the mtu3 rebind
+  then failed ("clks of sts1 are not stable", device enable -110), gadget dead until a
+  reboot. A plain mtu3 unbind/bind without the overlay works. In boot order (unbind,
+  overlay while unbound, bind: gadget init, then mtu3 populates xHCI) it works: gadget
+  configured, xHCI buses 1+2 and root hubs, role host (gadget pullup off) and back to
+  device (configured again). USB top clocks already run from univpll_d5_d4 (no reparent).
+- Wi-Fi after a remote reboot stays down until a Plasma login: the "Borealis" PSK is an
+  agent-owned (KWallet) secret ("no secrets: No agents were available"). Beta item
+  "Wi-Fi reconnects after a restart" holds only after login.
+- Pre-flash check boot-ur1 `7b29b4f4…`: DTB adds the PMIC rtc node (rtc-mt6397 writes
+  only 0x588-0x5c8), i2c6 + usb-c@25 (GPIO13/127/126/34 driven by astro-fusb301a; GPIO34
+  high from probe = stock normal boot), xHCI child; kernel: mtu3 host-role deltas, RTC and
+  FUSB301A built in. 0xa12/watchdog/display untouched. Expected: rtc0 at boot (hctosys),
+  "FUSB301A id 0x12, DRP", gadget configured; a USB stick in the left port -> "left port:
+  device attached, host", enumerates; unplug -> device role, USB network back.
+  Risk: USB gadget (rescue shell) if the boot-order result does not hold.

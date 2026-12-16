@@ -91,6 +91,8 @@ PANEL_SHA=d0d8fdd34e649fdeedee4c737e168482cfd032d7a33c2df362e559342170506b  # a7
 SCP_SHA=2b29e1a7c0c3de1a72bc9b0935b401146090c40b089600c0d3154691ef3e66e4  # video V1: unmodified v6.18.58
 IOMMU_SHA=1b12302bcec88f332447ca9f1e8920e1d37e40da358a5496beb856ff7649dd9e  # video I1: unmodified v6.18.58
 SMI_SHA=c25de7af65d3bfea04f0e10bb98861b501ec64d414f5dc56b4b8ca3d1dfdfcc5  # v6.18.58 + bind-race guard (kernel/delta, 2026-12-15: resume skips config_port until the M4U binds the larb)
+RTC_SHA=690d0297fe13f55e8d2c6b6a2ad324de7d592c37f1c72a87516720d7d4b8a8ea  # RTC 2026-12-16: v6.18.58 rtc-mt6397.c + vendor year base 1968 (Cosmo delta)
+RTC_H_SHA=02ed238f6615386fbd5928c8350c4d6d56fb51182e13c548e5f8164712310ee8  # its mfd/mt6397/rtc.h (+ year_offset)
 # Audio A1 (docs/audio-stock.md "What the PMIC sees"): the MT6359 codec
 # (v6.18.58 + A1c volume delta: probe and DAPM write only the audio block
 # 0x2300-0x26ff plus pad/GPIO-mode 0x32-0xe8 and DCXO_CW12 0x7a8) and the
@@ -178,6 +180,19 @@ else
 			|| refuse "audio-codec node is not exactly the A1 one"
 		grep -qP '^\t\t\t\t\t[a-z][^ ]* \{$' <<<"$CODEC_NODE" && refuse "audio-codec has child nodes"
 		KIDS="${KIDS/audio-codec \{ /}"
+	fi
+	# RTC (2026-12-16): rtc-mt6397 built in, pinned (writes only the RTC
+	# block 0x588-0x5c8: time, alarm, IRQ enable, write trigger), node
+	# exactly compatible + the vendor year base.
+	if [[ "$KIDS" == *"rtc { "* ]]; then
+		grep -qE '^CONFIG_RTC_DRV_MT6397=y' "$KCONF" || refuse "rtc node without the built-in rtc-mt6397"
+		[[ "$(sha256sum < "$ROOT/build/src/drivers/rtc/rtc-mt6397.c" | cut -d' ' -f1)" == "$RTC_SHA" ]] \
+			&& [[ "$(sha256sum < "$ROOT/build/src/include/linux/mfd/mt6397/rtc.h" | cut -d' ' -f1)" == "$RTC_H_SHA" ]] \
+			|| refuse "rtc-mt6397.c / mt6397 rtc.h is not the audited source"
+		RTC_NODE="$(awk '/^\t\t\t\trtc \{$/{f=1} f{print} f&&/^\t\t\t\t};$/{exit}' <<<"$PWRAP_NODE")"
+		[[ "$(grep -oP '^\t\t\t\t\t\K.*;$' <<<"$RTC_NODE" | grep -v '^phandle = ' | tr '\n' '|')" == 'compatible = "mediatek,mt6358-rtc";|mediatek,rtc-year-base-1968;|' ]] \
+			|| refuse "rtc node is not exactly compatible + rtc-year-base-1968"
+		KIDS="${KIDS/rtc \{ /}"
 	fi
 	case "$KIDS" in
 	""|"keys { "|"adc { "|"adc { keys { "|"adc { keys { regulators { "|"keys { regulators { "|"regulators { "|"adc { regulators { ") ;;
@@ -297,7 +312,10 @@ if grep -qE '^CONFIG_MTK_SCPSYS_PM_DOMAINS=y' "$KCONF"; then
 		"$ROOT/build/src/drivers/pmdomain/mediatek/mt8192-pm-domains.h" \
 		| grep -q 'MTK_SCPD_KEEP_DEFAULT_OFF' || refuse "CONN domain is not KEEP_DEFAULT_OFF"
 fi
-for c in RTC_DRV_MT6397 SND_SOC_MT6359_ACCDET; do
+# RTC_DRV_MT6397: allowed since 2026-12-16 with the pinned source and the
+# exact rtc node (checked with the PMIC children above); it binds only to
+# that node.
+for c in SND_SOC_MT6359_ACCDET; do
 	grep -qE "^CONFIG_$c=" "$KCONF" && refuse "CONFIG_$c set (MT6359 function driver)"
 done
 grep -q '"mediatek,mt6359-accdet"' <<<"$DTS_TEXT" && refuse "mt6359-accdet node (ACCDET not audited yet)"

@@ -554,6 +554,18 @@
 		};
 
 		/*
+		 * RTC (2026-12-16, tested by runtime overlay): MT6359P RTC at
+		 * 0x588 (mainline rtc-mt6397, MT6358 layout). LK and the 4.14
+		 * mtk_rtc_common.c keep UTC with the year as years since 1968
+		 * (live TC_YEA 58 in 2026): the Cosmo delta's year base keeps
+		 * Linux, LK and Android reading the same date.
+		 */
+		rtc {
+			compatible = "mediatek,mt6358-rtc";
+			mediatek,rtc-year-base-1968;
+		};
+
+		/*
 		 * Audio A1 (docs/audio-stock.md): properties for the MT6359
 		 * codec cell (mainline mt6359.c). Mic types per ADC: 0 = main
 		 * mic AIN0 and 2 = back mic AIN3, analog (stock MicInfo AMIC
@@ -1034,8 +1046,10 @@
  * defaults to peripheral, because only the role-switch path forces the
  * IP into device mode (mtu3_dr.c ssusb_set_force_mode); USB 2 only
  * (u3p-dis-msk), else mtu3 waits for a U3 MAC clock that never starts.
- * No host child and no vbus-supply: the host role is never used (dummy
- * regulator). No vusb33-supply either: the PMIC stays out of reach (rule
+ * Host role (2026-12-16): xHCI as a child (mt8195.dtsi ssusb0 layout,
+ * mt8192.dtsi xhci values), for the left USB-C port (astro-fusb301a on
+ * i2c6 switches role, data mux and left VBUS). No vbus-supply: the left
+ * port's 5 V is a GPIO the FUSB301A driver owns. No vusb33-supply either: the PMIC stays out of reach (rule
  * 5); LK/preloader leave the USB rails on (preloader and LK use this port).
  */
 &{/soc} {
@@ -1080,6 +1094,28 @@
 		role-switch-default-mode = "peripheral";
 		maximum-speed = "high-speed";
 		mediatek,u3p-dis-msk = <0x1>;
+		ranges = <0 0 0 0x11200000 0 0x3f00>;
+		#address-cells = <2>;
+		#size-cells = <2>;
+
+		usb_host: usb@0 {
+			compatible = "mediatek,mt8192-xhci", "mediatek,mtk-xhci";
+			reg = <0 0 0 0x1000>;
+			reg-names = "mac";
+			interrupts = <GIC_SPI 97 IRQ_TYPE_LEVEL_HIGH 0>;
+			assigned-clocks = <&topckgen CLK_TOP_USB_TOP_SEL>,
+					  <&topckgen CLK_TOP_SSUSB_XHCI_SEL>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL_D5_D4>,
+						 <&topckgen CLK_TOP_UNIVPLL_D5_D4>;
+			clocks = <&infracfg CLK_INFRA_SSUSB>,
+				 <&apmixedsys CLK_APMIXED_USBPLL>,
+				 <&clk26m>,
+				 <&clk26m>,
+				 <&infracfg CLK_INFRA_SSUSB_XHCI>;
+			clock-names = "sys_ck", "ref_ck", "mcu_ck", "dma_ck",
+				      "xhci_ck";
+			mediatek,u3p-dis-msk = <0x1>;
+		};
 	};
 };
 
@@ -1280,6 +1316,35 @@
 };
 
 /*
+ * i2c6 (2026-12-16): stock 100 kHz; SCL6/SDA6 = GPIO200/201, muxed by LK
+ * (not a multi-channel bus: stock has no ch_offset). Also on this bus,
+ * not described yet: LT8912B 0x48 and SiI9022 0x39 (HDMI).
+ *
+ * Left USB-C port: FUSB301A (stock dtbo fragment i2c6 fusb301a@25), see
+ * astro-fusb301a.c. Pins from the stock aeon_gpio states, VBUS measured
+ * with the FUSB301A's VBUSOK (session log 2026-12-16).
+ */
+&i2c6 {
+	clock-frequency = <100000>;
+	status = "okay";
+
+	usb-c@25 {
+		compatible = "planet,astro-fusb301a";
+		reg = <0x25>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&left_usb_pins>;
+		/* usb_sw, hdmi_usb_sw: USB 2 data to the left port when high */
+		mux-gpios = <&pio 13 GPIO_ACTIVE_HIGH>,
+			    <&pio 127 GPIO_ACTIVE_HIGH>;
+		/* sil9022_hdmi_pwren: 5 V onto the left VBUS */
+		vbus-gpios = <&pio 126 GPIO_ACTIVE_HIGH>;
+		/* usbl_chg_en: left VBUS to the internal VBUS rail when low */
+		charge-gpios = <&pio 34 GPIO_ACTIVE_LOW>;
+		usb-role-switch = <&ssusb>;
+	};
+};
+
+/*
  * Keyboard AW9523B on i2c8 (stock dtbo fragment@47: aw9523_key@5b, 400 kHz,
  * open drain). SCL8/SDA8 = GPIO122/123 mode 1, already set by LK (GPIO
  * MODE15 0x00111111 on the running board), so no pinctrl for the bus.
@@ -1408,6 +1473,15 @@
 			pinmux = <PINMUX_GPIO25__FUNC_GPIO25>;
 			input-enable;
 			bias-pull-up;
+		};
+	};
+
+	left_usb_pins: left-usb-pins {
+		pins-out {
+			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>,
+				 <PINMUX_GPIO34__FUNC_GPIO34>,
+				 <PINMUX_GPIO126__FUNC_GPIO126>,
+				 <PINMUX_GPIO127__FUNC_GPIO127>;
 		};
 	};
 

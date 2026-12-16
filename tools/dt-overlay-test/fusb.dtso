@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Runtime test overlay (2026-12-16): i2c6 + the left port's FUSB301A for
+ * astro-fusb301a (kernel/delta/drivers/usb/misc). Pins from the stock
+ * aeon_gpio states: mux = usb_sw GPIO13 + hdmi_usb_sw GPIO127; vbus =
+ * GPIO126 (measured); charge = usbl_chg_en GPIO34, active low.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+
+&{/soc/i2c@11f01000} {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	clock-frequency = <100000>;
+	status = "okay";
+
+	usb-c@25 {
+		compatible = "planet,astro-fusb301a";
+		reg = <0x25>;
+		mux-gpios = <&astro_pio 13 GPIO_ACTIVE_HIGH>,
+			    <&astro_pio 127 GPIO_ACTIVE_HIGH>;
+		vbus-gpios = <&astro_pio 126 GPIO_ACTIVE_HIGH>;
+		charge-gpios = <&astro_pio 34 GPIO_ACTIVE_LOW>;
+		usb-role-switch = <&ssusb>;
+	};
+};

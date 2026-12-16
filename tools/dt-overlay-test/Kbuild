@@ -6,3 +6,5 @@ $(obj)/blob.o: $(src)/overlay.dtbo $(src)/sym.dtbo
 obj-m += mt6779-keypad.o
 obj-m += tcpci_mt6360.o
 ccflags-y += -I$(srctree)/drivers/usb/typec/tcpm
+obj-m += rtc-mt6397.o
+obj-m += astro-fusb301a.o

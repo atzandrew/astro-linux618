@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Runtime test overlay (2026-12-16): enable i2c6 (0x11f01000, stock
+ * 100 kHz, SCL6/SDA6 = GPIO200/201 already muxed by LK) to reach the left
+ * port's FUSB301A at 0x25 (also LT8912B 0x48, SiI9022 0x39 on this bus).
+ */
+/dts-v1/;
+/plugin/;
+
+&{/soc/i2c@11f01000} {
+	clock-frequency = <100000>;
+	status = "okay";
+};
