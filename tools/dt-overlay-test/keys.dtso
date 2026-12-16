@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Runtime test overlay (2026-12-15): side volume keys (SoC keypad), slide
+ * hall sensor and the vendor "function key" EINT, applied by astro-ovl.ko on
+ * the running board so the nodes can be tried without a boot-image flash.
+ * Values from the stock DTB/dtbo (backup/boot_a.dtb.0.dts kp@10010000,
+ * dtbo fragments hall@52 and functionkey@56) and the live registers:
+ * LK leaves KP_SEL = 0x1c70 (rows 0-2, cols 0-2) and KP_DEBOUNCE = 0x400
+ * (32 ms), so rows/cols/debounce below make the driver write the same values.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+&{/soc} {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	keyboard@10010000 {
+		compatible = "mediatek,mt6873-keypad", "mediatek,mt6779-keypad";
+		reg = <0 0x10010000 0 0x1000>;
+		/* stock: <0 0x4a 1> = SPI 74, edge rising */
+		interrupts = <GIC_SPI 74 IRQ_TYPE_EDGE_RISING 0>;
+		clocks = <&clk26m>;
+		clock-names = "kpd";
+		keypad,num-rows = <3>;
+		keypad,num-columns = <3>;
+		debounce-delay-ms = <32>;
+		/* stock kpd-hw-init-map: key 0 = VOLUMEDOWN, key 1 = VOLUMEUP */
+		linux,keymap = <MATRIX_KEY(0, 0, KEY_VOLUMEDOWN)
+				MATRIX_KEY(0, 1, KEY_VOLUMEUP)>;
+		wakeup-source;
+	};
+};
+
+&{/} {
+	gpio-keys-test {
+		compatible = "gpio-keys";
+
+		/* vendor hall.c: GPIO1 low = FCOVER_CLOSE (slide closed) */
+		slide {
+			label = "Slide";
+			gpios = <&astro_pio 1 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_TABLET_MODE>;
+			debounce-interval = <64>;
+			wakeup-source;
+		};
+
+		/* vendor function_key.c: GPIO16, KEY_F10 on every change; idle low */
+		function-key {
+			label = "Function key";
+			gpios = <&astro_pio 16 GPIO_ACTIVE_HIGH>;
+			linux,code = <KEY_PROG1>;
+			debounce-interval = <20>;
+		};
+	};
+};

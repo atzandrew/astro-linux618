@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Build astro-ovl.ko (+ out-of-tree mainline drivers) against the kernel tree
+# in ../../build (run on the build host). Usage: build.sh <overlay.dtso>
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+SRC="$ROOT/build/src"; OBJ="$ROOT/build/obj"
+DTSO="${1:-$HERE/keys.dtso}"
+W="$OBJ/../ovl-test"; rm -rf "$W"; mkdir -p "$W"
+cp "$HERE/astro-ovl.c" "$W/astro-ovl-main.c"; cp "$HERE/blob.S" "$HERE/Kbuild" "$W/"
+cp "$SRC/drivers/input/keyboard/mt6779-keypad.c" "$W/"
+cp "$SRC/drivers/usb/typec/tcpm/tcpci_mt6360.c" "$W/"
+cpp -nostdinc -undef -x assembler-with-cpp -I "$SRC/include" -I "$SRC/scripts/dtc/include-prefixes" \
+	"$DTSO" | "$OBJ/scripts/dtc/dtc" -@ -I dts -O dtb -o "$W/overlay.dtbo" -
+"$OBJ/scripts/dtc/dtc" -I dts -O dtb -o "$W/sym.dtbo" "$HERE/sym.dtso"
+make -C "$OBJ" ARCH=arm64 LOCALVERSION="${KLOCAL--tr2}" M="$W" CONFIG_KEYBOARD_MT6779=m CONFIG_TYPEC_MT6360=m modules
+for k in "$W"/*.ko; do strip --strip-debug "$k"; done
+sha256sum "$W"/*.ko "$W/overlay.dtbo"

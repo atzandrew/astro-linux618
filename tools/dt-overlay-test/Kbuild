@@ -1,0 +1,8 @@
+obj-m += astro-ovl.o
+astro-ovl-y := astro-ovl-main.o blob.o
+AFLAGS_blob.o := -DOVL_DTBO=\"$(src)/overlay.dtbo\" -DSYM_DTBO=\"$(src)/sym.dtbo\"
+$(obj)/blob.o: $(src)/overlay.dtbo $(src)/sym.dtbo
+# mainline drivers not enabled in the config, built out of tree for the test
+obj-m += mt6779-keypad.o
+obj-m += tcpci_mt6360.o
+ccflags-y += -I$(srctree)/drivers/usb/typec/tcpm

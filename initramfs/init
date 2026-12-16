@@ -6,10 +6,11 @@
 # ever writes is that userdata partition (every other UFS disk and
 # partition is set read-only).
 #
-# Signs of life without a display or USB: the keyboard backlight (open the
-# slider), driven by the gpio-leds node in the DTS.
-#   heartbeat (thump-thump) = kernel running, init not reached
+# Keyboard backlight: off during boot (user, 2026-12-15). Bring-up signs of
+# life only with astro.ledcodes=1 on the cmdline (open the slider):
 #   fast blink (5 Hz)       = init running and feeding the watchdog
+#   N blinks, pause         = USB diagnosis code (below)
+# Always:
 #   solid on                = astro.wdtest=1: watchdog armed, NOT fed;
 #                             the board must reset by itself in ~31-62 s
 /bin/busybox --install -s /bin
@@ -55,7 +56,9 @@ console_check() { # init's main loop: a dead console helper must not leave a fra
 say "===== Astro Slide mainline bring-up: initramfs reached ====="
 say "display: $(tr '\n' ' ' < /tmp/dispkick.txt)"
 [ $CONSOLE = 1 ] && { /bin/astro-console 60 & sleep 1; }
-say "keyboard LED: ${LED:-not found}"
+LEDCODES=0
+grep -qw astro.ledcodes=1 /proc/cmdline && LEDCODES=1
+say "keyboard LED: ${LED:-not found} (codes $LEDCODES)"
 
 # Watchdog failsafe (AGENTS.md rule 5): from here on only this init feeds
 # the SoC watchdog, so a stuck init or a hung kernel resets the board
@@ -73,7 +76,7 @@ if grep -qw astro.wdtest=1 /proc/cmdline; then
 	say "ESCAPE TEST: watchdog armed and NOT fed - board must reset in ~31-62 s"
 	while true; do sleep 60; done
 fi
-led timer 100 100
+[ $LEDCODES = 1 ] && led timer 100 100
 
 say "$(uname -a)"
 say "cmdline: $(cat /proc/cmdline)"
@@ -217,9 +220,9 @@ diag() {
 	echo "=== ASTRO-DIAG-END"
 }
 diag > /dev/pmsg0 2>/dev/null
-# Blink the code once, then leave the keyboard light off. Only a USB
-# failure (code 1-4: no shell to ask) keeps repeating it.
-if [ -n "$LED" ]; then
+# astro.ledcodes=1: blink the code once, then leave the keyboard light off.
+# Only a USB failure (code 1-4: no shell to ask) keeps repeating it.
+if [ -n "$LED" ] && [ $LEDCODES = 1 ]; then
 	echo none > "$LED/trigger"
 	( while true; do
 		k=0

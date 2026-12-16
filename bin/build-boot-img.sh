@@ -90,7 +90,7 @@ LVTS_SHA=de9e97ac7450d4edccd0af06010a67c9ae9df5679b4cf1dab815ea8ab83572fd
 PANEL_SHA=d0d8fdd34e649fdeedee4c737e168482cfd032d7a33c2df362e559342170506b  # a76a5a4 (2026-11-29): mode HFP 80, 60 Hz (timing only; init/off/brightness unchanged)
 SCP_SHA=2b29e1a7c0c3de1a72bc9b0935b401146090c40b089600c0d3154691ef3e66e4  # video V1: unmodified v6.18.58
 IOMMU_SHA=1b12302bcec88f332447ca9f1e8920e1d37e40da358a5496beb856ff7649dd9e  # video I1: unmodified v6.18.58
-SMI_SHA=d4d051520e02d4da0381ec46e9ab3d123f3e947f4477e0f3520bda01719c2cf7  # video I1: unmodified v6.18.58
+SMI_SHA=c25de7af65d3bfea04f0e10bb98861b501ec64d414f5dc56b4b8ca3d1dfdfcc5  # v6.18.58 + bind-race guard (kernel/delta, 2026-12-15: resume skips config_port until the M4U binds the larb)
 # Audio A1 (docs/audio-stock.md "What the PMIC sees"): the MT6359 codec
 # (v6.18.58 + A1c volume delta: probe and DAPM write only the audio block
 # 0x2300-0x26ff plus pad/GPIO-mode 0x32-0xe8 and DCXO_CW12 0x7a8) and the

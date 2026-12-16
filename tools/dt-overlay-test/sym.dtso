@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Applied first by astro-ovl.ko: LK's overlay pass points the pio label at
+ * /lk-sink/pio (dtbo/astro-lk.dts), so test overlays use astro_pio for the
+ * real pin controller.
+ */
+/dts-v1/;
+/plugin/;
+
+&{/__symbols__} {
+	astro_pio = "/soc/pinctrl@10005000";
+};

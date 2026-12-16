@@ -1813,3 +1813,140 @@ the P0 backup on Monolith with lpunpack + debugfs). Details:
   ~11.9-12.1 fps in alternated runs).
 - Astro `/var/tmp/panvk-v9` -> `panvk-v9-fp2` (weak kill + reorder + tight varyings + FAU
   pairs). Faults only at Heaven cap kills.
+
+## 2026-12-06 midday — Heaven profiled on the current defaults
+
+- State checked: Hydra Mesa HEAD a8bc7d0, Astro `/var/tmp/panvk-v9` -> `panvk-v9-fp2`.
+- Profile (fp2, `experimental/panvk-v9/android-ref/README.md` "Heaven profile on the
+  current defaults"): fragment 60.9 + vertex/tiler 25.3 ms/frame serialized; Heaven's
+  fragment shaders are unchanged by 0033/0034 (identical static stats). Counters: the
+  shader cores' execution engines are starved ~78%, texture filtering is the busiest
+  unit; vertex/tiler is real geometry (1.5 M triangles/frame). Heaven is texture-latency
+  bound at low occupancy; next: 1-thread top shaders (3ccc4e02 at 18 regs), sampler state.
+- Debug build `panvk-v9-jc` (fp2 + job census in T lines; Hydra working tree only).
+- Under Box64 `VK_ICD_FILENAMES` is ignored: Heaven rows of the XICD sweeps and
+  VKSHOT_ICD Heaven shots ran the symlinked build. Device runs: pr1, jc1 (wasted: wrong
+  build), mapchk (45 s), jc2; 0 faults. Symlink restored to fp2 after jc2.
+- 12:35: occupancy lead closed. 3ccc4e02 & 3 others run 1 thread at <=32 registers because
+  of the blend-shader ABI in bi_ra (values live across BLEND avoid r0-r15); dropping it
+  (`PAN_RA_NO_BLEND_CLOBBER=1`, build `panvk-v9-nc`) gives them 2 threads but Heaven stays
+  flat (11.87 vs 11.80 fps, alternated, pinned). Runs ra1, nc-A1/B1/A2/B2; symlink back on
+  fp2, min_freq restored. Next Heaven lead: texture path (sampler state, RGBA16F filtering).
+
+## 2026-12-06 afternoon — broad pass of the release build
+
+r1206 (clean a8bc7d0, rel) vs oq: CTS sample of 73,420 cases with no per-case regression
+(3 oq crashes now pass), screenshots clean, faults only at sample kill, Heaven 11.5-12.2 fps.
+Details in experimental/panvk-v9/android-ref/README.md "Broad test pass of the release
+build r1206". Round 12 (packet0, nocrc, ffblend, noclob, ubo0 on x6) started 15:15.
+
+## 2026-12-06 late afternoon — round 12 stopped, blend folded into the FS
+
+The user asked for combined, wide tests (Heaven only after the samples confirm a gain).
+r13 (nocrc+noclob+ubo0 combined): no gain, rejected; packet0 faults (invalid). New
+`PANVK_V9_FS_BLEND=1`: computeparticles frag 20.41 -> 16.39 ms (ARM 1.50x -> 1.20x),
+other samples flat, Heaven flat. Not default yet: needs CTS + screenshots. README
+"Blend folded into the fragment shader".
+Later: fold fires in computeparticles/hdr/bloom only; blend CTS + screenshots clean.
+Tiled BC decode (PANVK_BC_TILED, -x8): CTS clean, Heaven correct, +0.8% (noise).
+Astro died on battery: tcpc unprobed -> 500 mA charge cap; raised to 3 A input by sysfs.
+Evening: 0035 (blend fold) committed (323f0b4), release build f35 is the Astro default.
+Heaven Basic 720p: DX11 17.03, GL/Zink 16.72, native Panfrost GL (gl3) 17.04 fps.
+Session closed 18:30; state in HANDOFF "Session end state".
+
+## 2026-12-15 evening / 12-16 — boot loop: mtk_vcodec_dec vs IOMMU larb bind; keys overlay test
+
+- Symptom (user): "crashing on boot and in rescue mode". Not on Wi-Fi; on USB the gadget
+  came up as `6.18.58-astro-tr2` (boot_a = the 12-05 tracing kernel #32). LivingWall's NM
+  put the apexq-usb profile (172.16.42.2) on the link: new NM profile `astro-usb` there
+  (bound to host MAC 42:00:15:21:01:00, 10.15.21.2/24, autoconnect-priority 10).
+- Rescue was healthy (battery 94 %, up 5 min): the tripwire (`RSC`) had sent it there.
+  pstore (console-ramoops + dmesg-ramoops Oops/Panic, Debian clock Dec 11): at 17.96 s
+  udev loads `mtk_vcodec_dec`; probe -> `pm_runtime_get_suppliers` -> `mtk_smi_larb_resume`
+  -> `mtk_smi_larb_config_port_gen2_general` dereferences `larb->mmu` = NULL (set only in
+  `mtk_smi_larb_bind`, when the M4U component master has bound every larb) ->
+  `oops=panic panic=10` -> reboot -> tripwire -> rescue, alternating.
+- Unblock: `/etc/modprobe.d/astro-vcodec-race.conf` (blacklist) written from rescue
+  (rescue keeps sdc/sdc56 read-only: `blockdev --setrw` on both, write, back to ro).
+  Debian booted; all four larbs bound by 7.76 s; `modprobe mtk_vcodec_dec` by hand clean.
+- Fix: `kernel/delta/drivers/memory/mtk-smi.c` (new delta): resume skips config_port while
+  `larb->mmu` is NULL (dev_info "resumed before IOMMU bind, ports configured at bind");
+  bind configures the larb if it is runtime-active (`pm_runtime_get_if_active`). Only the
+  case that used to crash takes the new path. Built on Hydra (module only, vermagic
+  6.18.58-astro-tr2), installed by the user: `mtk-smi.ko` `35c01a26…`, old copy
+  `/var/tmp/mtk-smi.ko.orig`, blacklist removed. Next boot: tripwire OK, vcodec
+  autoloaded, /dev/video0; guard did not fire (bind before vcodec that boot). Up 10 h
+  overnight. gemini-debian / the next kernel build must carry it.
+- Repos: Hydra's checkout = origin/main 64859a9; LivingWall has 17 unpushed panvk
+  commits. Build inputs (kernel/ dtbo/ initramfs/ bin/) identical except the new delta;
+  Hydra stays the build host (files copied into its tree), commits on LivingWall.
+- Runtime DT overlays (CONFIG_OF_OVERLAY=y, live DT has 247 `__symbols__`):
+  `tools/dt-overlay-test/` = astro-ovl.ko (applies built-in dtbos on load, removes on
+  unload) + out-of-tree mainline drivers. LK's overlay pass points `pio` (and gpio, dsi0,
+  …) at `/lk-sink/*`: the loader first adds `astro_pio` = /soc/pinctrl@10005000.
+  - Keypad: LK leaves KP_SEL 0x1c70 (rows 0-2, cols 0-2), KP_DEBOUNCE 0x400 (32 ms),
+    KP_MEM all ones; KPROW0/KPCOL0/KPCOL1 = GPIO153/154/155 mode 1 already. Node
+    `mediatek,mt6873-keypad` SPI 74 edge-rising (stock), 3x3, 32 ms,
+    MATRIX_KEY(0,0,VOLUMEDOWN) MATRIX_KEY(0,1,VOLUMEUP) (stock kpd-hw-init-map):
+    mt6779-keypad binds (input "mt6779-keypad").
+  - Slide hall: GPIO1, vendor hall.c FCOVER_CLOSE = 0 (low = closed), 64 ms debounce.
+    Test maps it to SW_TABLET_MODE (closed = keyboard hidden, screen in use), not
+    SW_LID (decision for the user). Vendor "functionkey": GPIO16, idle low, KEY_F10 on
+    every change; test maps KEY_PROG1 active-high. gpio-keys binds both.
+  - Press test pending (first 150 s capture had no presses).
+- Decision for the user: the keyboard backlight boot blinking (DT heartbeat trigger +
+  initramfs LED codes) is to be disabled (user, 12-15); needs a boot image.
+- Keys press test (12-16 07:25, overlay): VOLUMEUP/VOLUMEDOWN press+release from the
+  keypad; slide close -> SW_TABLET_MODE 1, open -> 0. No other side button (user):
+  GPIO16 "functionkey" left out. Slide = tablet mode, not lid (user decision).
+- **boot-ks1.img** `f602e058…` (kernel #33, release 6.18.58-astro-tr2 with trace.config,
+  built on Hydra): DTS keypad node (mt6873-keypad, 3x3, 32 ms, pins GPIO153-155),
+  gpio-keys slide (GPIO1 active low, SW_TABLET_MODE, 64 ms, wakeup), led-keyboard without
+  the heartbeat trigger; CONFIG_KEYBOARD_MT6779=y; initramfs LED codes only with
+  `astro.ledcodes=1`. build-boot-img.sh SMI_SHA now pins the mtk-smi.c delta (c25de7af…).
+  Way back saved off-device: `astro-backup/boot_a-running-tr2-20261216.img` `ecd6b67f…`
+  (read from boot_a; the old `boot-tr2.img` file there is a different build, 8b0479bb…).
+  Flashed by the user 07:40: tripwire OK, 0xa12 0x21e0, LED trigger none, mt6779-keypad
+  + gpio-keys from boot, vcodec autoloaded.
+- Lock screen power options (user request): Plasma 6.3 LockScreenUi.qml only has
+  Sleep/Hibernate (hidden: suspend masked)/Switch User. Added Restart + Shut Down
+  (`sessionManagement.requestReboot/Shutdown(SessionManagement.ConfirmationMode.Skip)`;
+  Skip because the confirmation would open behind the lock), installed via
+  `dpkg-divert --package astro-lockscreen` (original at LockScreenUi.qml.distrib).
+  User saw both buttons; Restart from the locked screen rebooted cleanly (08:19).
+  To do: carry it in gemini-debian (divert + file), refresh on Plasma upgrades.
+- **TCPC (MT6360, i2c5 0x4e)**: VID 0x29cf PID 0x6360 DID 0x3493; mainline
+  tcpci_mt6360 tried by runtime overlay (tools/dt-overlay-test/tcpc.dtso, loader
+  `attach=mt6360-tcpc,<node>` hands the existing MFD cell the node). Two bugs found:
+  1. tcpci_mt6360 never writes TCPC_ALERT_MASK: 6.18 tcpci_init only records it, the
+     generic tcpci driver writes it after its IRQ, this glue doesn't (mask stays 0 from
+     mt6360_tcpc_init, PD_IRQB never asserts, CC alerts pile up). Same in v7.4-rc7.
+     Delta `kernel/delta/drivers/usb/typec/tcpm/tcpci_mt6360.c` writes the tcpci_init bits
+     (0x007d) after the IRQ (upstream candidate). Poke test first: mask 0x7d by I2C -> attach.
+  2. Without `self-powered` on the connector, tcpm's PORT_RESET keeps Rd, the source never
+     detaches, no CC change follows, port stays SNK_UNATTACHED. Battery device: add it.
+  With both: attach on load (port0-partner, SNK_READY), LivingWall (Rp default, no PD) and
+  the user's Anker USB-A->C cable (Rp default): unplug/replug seen (detach 484.9 s,
+  attach 508.6 s). USB gadget link survived.
+- **Charging cap is not the TCPC**: AICR (0x313 = 0x22) = 500 mA is LK's value; mainline
+  mt6360_charger only reports the BC1.2 type, never sets AICR/ICHG from it. Anker USB-A =
+  USB_STATUS1 0x34 = type 3 SDPNSTD (reported as SDP). Stock table (boot DT charger node):
+  SDP 500/500 mA, CDP 1.5/1.5 A, DCP input 3.2 A / charge 2.05 A, non-standard 2.0/2.0 A,
+  apple 1.0 A 650 mA, battery_cv 4.40 V. mt6360_charger is built in: policy fix needs a
+  boot image.
+- **Charger policy**: delta `kernel/delta/drivers/power/supply/mt6360_charger.c`: input
+  limit (AICR) from the BC1.2 type (stock table: SDP 0.5, CDP 1.5, non-standard 2.0, DCP
+  3.2 A), raised by the tcpm supplier's ONLINE/CURRENT_MAX (DT `power-supplies =
+  <&mt6360_tcpc>`, `.external_power_changed`); charge current = min(input, 2.05 A);
+  back to 500 mA on every VBUS loss. SDPNSTD kept as its own type internally. Temperature
+  guard left out (user: battery only gets warm). Type-C stack built in (TYPEC, TCPM,
+  TCPCI, TYPEC_MT6360 = y), because the charger defers until the tcpm psy exists.
+  DTS: `mt6360_tcpc: tcpc` (GPIO25 level low, pull-up), connector sink-only, data role
+  device, self-powered, sink PDO 5 V / 2 A.
+- **boot-tc1.img** `c86d7c6a…` (kernel #34): module tree installed first
+  (`/var/tmp/modroot-tc1.tar`, depmod; old tree `/var/tmp/modules-tr2-before-tc1.tar`).
+  Flashed by the user 08:40. LivingWall: port0-partner, bc12 type 2 (SDP) -> 500/500 mA,
+  0xa12 0x21e0, tripwire OK. Anker USB-A: bc12 type 3 (SDPNSTD) -> input 2.0 A, charge
+  2.0 A. Battery 91 % at VBAT 4.34 V = LK's CV 4.35 V, so it tapered (IBUS 312 mA, VBUS
+  4.78 V): the 2 A draw itself is still to be seen at a low charge level. The 4.40 V CV
+  item (0c) matters here.

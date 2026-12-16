@@ -42,6 +42,7 @@
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/phy/phy.h>
+#include <dt-bindings/usb/pd.h>
 #include "mt8192.dtsi"
 
 / {
@@ -279,11 +280,10 @@
 	};
 
 	/*
-	 * Heartbeat on the keyboard backlight, the only light Linux can
-	 * drive without the PMIC: GPIO28, active high (vendor aeon_gpio.dtsi
+	 * Keyboard backlight: GPIO28, active high (vendor aeon_gpio.dtsi
 	 * keyboardlight_gpio_low = GPIO28 output-low = off;
-	 * aw9523_key.c drives it as PWM0 at 100 % for full on). Blinking =
-	 * the kernel is alive; steady/off after a while = it is not.
+	 * aw9523_key.c drives it as PWM0 at 100 % for full on). Off at boot:
+	 * the bring-up heartbeat trigger is gone (user, 2026-12-15).
 	 */
 	leds {
 		compatible = "gpio-leds";
@@ -292,8 +292,29 @@
 			gpios = <&pio 28 GPIO_ACTIVE_HIGH>;
 			function = LED_FUNCTION_KBD_BACKLIGHT;
 			color = <LED_COLOR_ID_WHITE>;
-			linux,default-trigger = "heartbeat";
 			default-state = "off";
+		};
+	};
+
+	/*
+	 * Slide hall sensor: GPIO1, low = slide closed (vendor hall.c
+	 * FCOVER_CLOSE = 0; stock dtbo fragment hall: EINT 1 level-low,
+	 * 64 ms debounce). Closed = keyboard hidden, screen in use, so it is
+	 * tablet mode, not a lid (user, 2026-12-16). Tested by runtime
+	 * overlay 2026-12-16 (tools/dt-overlay-test).
+	 */
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&slide_pins>;
+
+		slide {
+			label = "Slide";
+			gpios = <&pio 1 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_TABLET_MODE>;
+			debounce-interval = <64>;
+			wakeup-source;
 		};
 	};
 
@@ -1013,6 +1034,31 @@
  * 5); LK/preloader leave the USB rails on (preloader and LK use this port).
  */
 &{/soc} {
+	/*
+	 * Side volume keys on the SoC keypad (mainline mt6779-keypad; the
+	 * binding lists mediatek,mt6873-keypad). Stock kp@10010000: SPI 74
+	 * edge rising, kpd-hw-init-map key 0 = VOLUMEDOWN, key 1 = VOLUMEUP.
+	 * LK leaves KP_SEL 0x1c70 (rows 0-2, cols 0-2) and KP_DEBOUNCE 0x400
+	 * (32 ms): 3x3 and 32 ms make the driver write the same values. Pins
+	 * KPROW0/KPCOL0/KPCOL1 = GPIO153/154/155, muxed by LK and below.
+	 * Tested by runtime overlay 2026-12-16 (tools/dt-overlay-test).
+	 */
+	keyboard@10010000 {
+		compatible = "mediatek,mt6873-keypad", "mediatek,mt6779-keypad";
+		reg = <0 0x10010000 0 0x1000>;
+		interrupts = <GIC_SPI 74 IRQ_TYPE_EDGE_RISING 0>;
+		clocks = <&clk26m>;
+		clock-names = "kpd";
+		pinctrl-names = "default";
+		pinctrl-0 = <&keypad_pins>;
+		keypad,num-rows = <3>;
+		keypad,num-columns = <3>;
+		debounce-delay-ms = <32>;
+		linux,keymap = <MATRIX_KEY(0, 0, KEY_VOLUMEDOWN)
+				MATRIX_KEY(0, 1, KEY_VOLUMEUP)>;
+		wakeup-source;
+	};
+
 	ssusb: usb@11201000 {
 		compatible = "mediatek,mt8192-mtu3", "mediatek,mtu3";
 		reg = <0 0x11201000 0 0x2dff>, <0 0x11203e00 0 0x0100>;
@@ -1093,8 +1139,7 @@
 	 * the ADC binds by MFD cell name, the binding has no adc child).
 	 * IRQB = GPIO24, active low (stock dtbo fragment@21 intr_gpio 24;
 	 * vendor mt6360_pmu_irq.c IRQF_TRIGGER_FALLING, as mainline boards).
-	 * Not described here, so their drivers stay off: TCPC (Type-C/PD,
-	 * later), flash/RGB LEDs.
+	 * Not described here, so their drivers stay off: flash/RGB LEDs.
 	 */
 	mt6360: pmic@34 {
 		compatible = "mediatek,mt6360";
@@ -1114,11 +1159,40 @@
 		mt6360_chg: charger {
 			compatible = "mediatek,mt6360-chg";
 			richtek,vinovp-microvolt = <6500000>;
+			/* Type-C/PD current from tcpm (mt6360_charger delta) */
+			power-supplies = <&mt6360_tcpc>;
 
 			usb-otg-vbus-regulator {
 				regulator-name = "mt6360-otg-vbus";
 				regulator-min-microvolt = <4425000>;
 				regulator-max-microvolt = <5825000>;
+			};
+		};
+
+		/*
+		 * TCPC (2026-12-16, tested by runtime overlay): PD_IRQB = GPIO25
+		 * (stock dtbo tcpc_pd EINT 25), level low. Right-hand port = the
+		 * USB gadget port: sink only and data role device until host mode
+		 * and OTG are brought up. Stock sink PDO 5 V / 2 A (pd-data
+		 * 0x190c8). self-powered: battery, so tcpm's port reset opens CC
+		 * and the source re-attaches (without it the port stays
+		 * unattached). tcpci_mt6360 delta writes the alert mask.
+		 */
+		mt6360_tcpc: tcpc {
+			compatible = "mediatek,mt6360-tcpc";
+			interrupts-extended = <&pio 25 IRQ_TYPE_LEVEL_LOW>;
+			interrupt-names = "PD_IRQB";
+			pinctrl-names = "default";
+			pinctrl-0 = <&mt6360_tcpc_pins>;
+
+			connector {
+				compatible = "usb-c-connector";
+				label = "USB-C";
+				data-role = "device";
+				power-role = "sink";
+				self-powered;
+				sink-pdos = <PDO_FIXED(5000, 2000, PDO_FIXED_USB_COMM)>;
+				op-sink-microwatt = <10000000>;
 			};
 		};
 
@@ -1319,6 +1393,29 @@
 			pinmux = <PINMUX_GPIO24__FUNC_GPIO24>;
 			input-enable;
 			bias-pull-up;
+		};
+	};
+
+	mt6360_tcpc_pins: mt6360-tcpc-pins {
+		pins-int {
+			pinmux = <PINMUX_GPIO25__FUNC_GPIO25>;
+			input-enable;
+			bias-pull-up;
+		};
+	};
+
+	keypad_pins: keypad-pins {
+		pins-keypad {
+			pinmux = <PINMUX_GPIO153__FUNC_KPROW0>,
+				 <PINMUX_GPIO154__FUNC_KPCOL0>,
+				 <PINMUX_GPIO155__FUNC_KPCOL1>;
+		};
+	};
+
+	slide_pins: slide-pins {
+		pins-hall {
+			pinmux = <PINMUX_GPIO1__FUNC_GPIO1>;
+			input-enable;
 		};
 	};
 };

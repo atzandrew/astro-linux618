@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Runtime test overlay (2026-12-16): MT6360 TCPC (Type-C/PD) for mainline
+ * tcpci_mt6360. Stock: dtbo tcpc_pd fragment = EINT 25 (GPIO25), stock
+ * pd-data sink PDO 0x190c8 = 5 V / 2 A. First test: sink only, data role
+ * device only (the right-hand port is the gadget port), no source PDOs,
+ * so the Astro never drives VBUS or VCONN.
+ * The mt6360-tcpc MFD cell already exists without a node: astro-ovl.ko's
+ * attach= parameter hands it this node before tcpci_mt6360 is loaded.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/usb/pd.h>
+
+&{/soc/i2c@11e00000/pmic@34} {
+	tcpc {
+		compatible = "mediatek,mt6360-tcpc";
+		interrupts-extended = <&astro_pio 25 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-names = "PD_IRQB";
+
+		connector {
+			compatible = "usb-c-connector";
+			label = "USB-C";
+			data-role = "device";
+			power-role = "sink";
+			/* battery: tcpm's PORT_RESET drops CC to open, so the
+			 * source detaches and re-attaches (without it the port
+			 * keeps Rd and never sees a CC change after the reset) */
+			self-powered;
+			sink-pdos = <PDO_FIXED(5000, 2000, PDO_FIXED_USB_COMM)>;
+			op-sink-microwatt = <10000000>;
+		};
+	};
+};

@@ -32,8 +32,8 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 | ✅ | UFS | `11270000.ufshci`, SK hynix H9HQ15AFAMADAR | fix | G3B ×2, 991 MB/s read; legacy-IP and adapt-type guards; **read-only in init** | — |
 | ✅ | Esc/power key | MT6359P PWRKEY (TOPSTATUS bit 1) | fix (`mtk-pmic-keys` MT6359P delta) | pmicB: KEY_ESC press/release; reset layout STRUP_CON12, stock one-key 8 s stated in DT, nothing written (docs/pmic-plan.md). Hold-for-power = rootfs userspace, as on the Cosmo | **1** rule 5 |
 | ✅ | PMIC core (pwrap + MT6359P MFD) | `pwrap@10026000`, EINT 214 | fix (pwrap mt6873 delta) | pmicB; regulators (CONSYS rails, VSRAM_PROC), AUXADC, codec, keys, power-off bound, each audited (docs/pmic-plan.md) | **1** rule 5 |
-| ⬜ | Volume keys | keypad `kp@10010000` (stock `kpd-hw-init-map` = VOLDOWN, VOLUP) | check (`mt6779-keypad`) | | 3 |
-| ⬜ | Slide sensor (hall) | vendor `drivers/input/hall/hall.c` EINT | yes (`gpio-keys` SW_LID) | pin to read from vendor DT; Cosmo: lid row | 3 |
+| ✅ | Volume keys | keypad `kp@10010000` (stock `kpd-hw-init-map` = VOLDOWN, VOLUP) | yes (`mt6779-keypad`, `mediatek,mt6873-keypad`) | 3x3, 32 ms = LK's KP_SEL/debounce; boot-ks1 2026-12-16 | 3 |
+| ✅ | Slide sensor (hall) | GPIO1, low = closed (vendor `hall.c`) | yes (`gpio-keys`) | SW_TABLET_MODE, not SW_LID (closed = phone mode; user 2026-12-16); boot-ks1 | 3 |
 | ✅ | Root filesystem | UFS `userdata` (sdc56) | — | Debian 13 + Plasma via gemini-debian `DEVICE=astro`; only sdc + sdc56 writable | **2** |
 | ⬜ | RTC | MT6359P RTC | yes (`rtc-mt6397`) | check the vendor year encoding (Cosmo needed a delta) | 4 rule 5 |
 | ⬜ | Regulators audit | MT6359P + MT6315 (CPU/GPU bucks via SPMI) | yes | every rail vs stock before any regulator driver binds; Cosmo: regulators row (VEMC lesson) | 4 rule 5 |
@@ -49,9 +49,9 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 
 | | Block | Part / location | Mainline | Notes | Order |
 |---|---|---|---|---|---|
-| ✅ | Charger | MT6360 PMU `@34` (i2c5), INT GPIO24 (chg2: mainline mt6360-chg + adc, 500 mA SDP) | yes (`mt6360-charger`) | Cosmo used MT6370; BC1.2, input limits, temperature stop; **CV 4.35 V from LK, stock 4.40 V** (to-do: monitored-battery) | 4 |
+| ✅ | Charger | MT6360 PMU `@34` (i2c5), INT GPIO24 | fix (`mt6360-charger` delta: input/charge current from BC1.2 type + Type-C/PD supplier, stock table) | non-standard 2.0 A, DCP 3.2 A in / 2.05 A, SDP 0.5 A (boot-tc1 2026-12-16); **CV 4.35 V from LK, stock 4.40 V** (to-do: monitored-battery); no temperature guard (user) | 4 |
 | ✅ | Battery level | MT6359P AUXADC VBAT/IBAT + BAT_TEMP NTC (bat3b: generic-adc-battery + adc-battery-helper, stock OCV tables) | yes + deltas (`docs/pmic-plan.md` step 3) | coulomb-counter FG driver later (new); 5–20 % band coarse | 5 |
-| ⬜ | Type-C / PD | MT6360 TCPC `@4e` (i2c5), INT GPIO25 | yes (`tcpci_mt6360`) | sink first | 5 |
+| 🔶 | Type-C / PD | MT6360 TCPC `@4e` (i2c5), INT GPIO25 | fix (`tcpci_mt6360` never wrote the alert mask; connector `self-powered`) | sink + data device only (boot-tc1 2026-12-16); PD charger not tried yet; DRP/host mode with the USB host work | 5 |
 | ⬜ | Second USB-C port | FUSB301A `@25` (i2c6), vendor uswitch / aeonusb mux (GPIO13/127) | new (Cosmo `cosmo-fusb301a`) | left port; host mode | 7 |
 | ⬜ | USB host mode | SSUSB xhci | fix | VBUS source per port | 7 |
 | ⬜ | Wireless charging | Aeon enable GPIO | check | | later |
@@ -62,7 +62,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 |---|---|---|---|---|---|
 | ✅ | Keyboard | AW9523 `@5b` (i2c8 at +0x100) | port (Cosmo driver) | keymap = stock; repeat 500 ms | — |
 | ✅ | Console Fn layer | kernel default keymap | — | Planet US layout = gemini-debian `cosmo(us)`; UK variant possible | — |
-| 🔶 | Keyboard backlight | GPIO28 (vendor PWM0 at 100 %) | yes (`gpio-leds`) | on/off only; used for boot codes | later |
+| 🔶 | Keyboard backlight | GPIO28 (vendor PWM0 at 100 %) | yes (`gpio-leds`) | on/off only; off at boot (codes only with `astro.ledcodes=1`, 2026-12-16) | later |
 | ✅ | Panel (DSI) | SH8802B AMOLED 1080×2340, **command mode**, 4 lanes | new (`panel-shenghe-sh8802b`, stock tables) | Stages 0–5: stock screen-on/off, DCS brightness, default at boot; 60 Hz mode (HFP 80) since frames start on the mode's period (docs/display-stock.md, frame-pacing.md) | **6** |
 | ✅ | Display pipeline | OVL/RDMA/DSI (mt8192), IOMMU, mmsys, SCPSYS domains | fix (cmd-mode DSI/CRTC, early flip, mt6873 DSI + mipi-tx, mutex DSI0, routing, resume every IOMMU component) | works at full rate: RDMA memory-priority thresholds set from the FIFO size (LK's starved the GPU), command-mode frames on a fixed grid (`cmd_grid`); **on the M4U since DI1 (2026-11-30)**: OVL0/OVL_2L0/RDMA0 through larb0/1, client buffers import without contiguity errors; `cma=256M` still on the cmdline (trim later) | **6** |
 | ✅ | Touch | GT9897 `@5d` (i2c0) | yes (`goodix-berlin` + gt9897 id) | VTP 2.6 V (stock), `touchscreen-inverted-x` (docs/touch-stock.md) | 7 |
@@ -106,6 +106,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 9. Wi-Fi/BT, audio.
 Later: HDMI, LEDs, vibrator, NFC, cameras, video encoder.
 
+Step 3 done 2026-12-16 (volume keys, slide; plus TCPC and charger current).
 Done out of order since: display (6), GPU (8), Wi-Fi/BT and audio
 speaker (9), cpufreq/thermal (5), video decode. Display IOMMU
 done 2026-11-30 (DI1). Next: the small DT items of step 3.
