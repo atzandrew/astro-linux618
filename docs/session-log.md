@@ -2013,3 +2013,12 @@ Session closed 18:30; state in HANDOFF "Session end state".
   "FUSB301A id 0x12, DRP", gadget configured; a USB stick in the left port -> "left port:
   device attached, host", enumerates; unplug -> device role, USB network back.
   Risk: USB gadget (rescue shell) if the boot-order result does not hold.
+
+## 2026-12-17 boot-ur1 on the device
+
+- boot_a = boot-ur1 (kernel #36). RTC: "mt6397-rtc mt6359-rtc: registered as rtc0",
+  "setting system clock to 2026-12-17T04:15:18 UTC" at 0.75 s; matches NTP.
+- Left port, 64 GB USB stick: "left port: device attached, host", xhci-mtk high-speed
+  device, sdd with 3 partitions; unplug -> "detached, role device"; replug enumerates
+  again. As expected the USB network to LivingWall drops while the left port is host
+  (one SSUSB controller); Wi-Fi stays up.
