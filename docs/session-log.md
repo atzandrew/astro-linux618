@@ -2022,3 +2022,28 @@ Session closed 18:30; state in HANDOFF "Session end state".
   device, sdd with 3 partitions; unplug -> "detached, role device"; replug enumerates
   again. As expected the USB network to LivingWall drops while the left port is host
   (one SSUSB controller); Wi-Fi stays up.
+
+## 2026-12-17 right USB-C port as host (in progress, not in an image)
+
+- Code (not built into an image, not flashed):
+  - tcpci_mt6360 delta: `set_vbus` from a `vbus` supply (as tcpci_mt6370), alert mask now
+    exactly tcpci_init's (adds TCPC_ALERT_POWER_STATUS: 0x7f, was 0x7d).
+  - mt6360_charger delta: OTG boost current limit ops (CHG_CTRL10 bits 2:0, vendor
+    otg_oc_table); DT `regulator-max-microamp = 1800000` = stock 1.5 A request -> 1.8 A step
+    (vendor boost_manager.c usb_otg_set_vbus: OTG on + 1.5 A; mainline init writes 3 A).
+  - astro-fusb301a: now the board's USB role arbiter. Registers a role switch for the right
+    port's TCPM (MT6360 connector graph -> usb-c@25 port); left host wins, the right port's
+    last requested role is applied on left detach (replaces prev_role). Chip init failure
+    no longer fails probe (the right port's role path must not depend on it).
+  - DTS: connector dual/dual, try sink, source PDO 5 V / 1.5 A, `vbus-supply =
+    <&mt6360_otg_vbus>`, graph to the arbiter.
+- Live test (tools/dt-overlay-test right.dtso, `FUSB_TEST=1 build.sh`: test builds
+  "astro-fusb301a-t" and "mt6360-tcpc-t"): arbiter registers, left stick re-enumerates as
+  host after the swap, port0 dual ([dual] source sink), TCPM toggles. Unbinding the TCPC
+  also unbinds/re-probes mt6360-chg (device link from power-supplies), so the test TCPC
+  looks the OTG regulator up by name on first use; the image uses vbus-supply (normal
+  deferral). Not done: a device on the right port (expect SRC_ATTACHED, boost on, host),
+  then LivingWall on the right (sink + device, gadget configured).
+- Left port, stick in for ~21 h on boot-ur1: 12 USB-level reconnects (some with an FUSB
+  detach/attach, recent ones without, 2-3 min apart). Cause not looked at; may be handling.
+- Device state at the end: test overlay + test modules loaded (gone at reboot).

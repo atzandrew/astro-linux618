@@ -1205,21 +1205,34 @@
 			/* charge voltage (mt6360_charger delta) */
 			monitored-battery = <&battery>;
 
-			usb-otg-vbus-regulator {
+			/*
+			 * Right-port 5 V for host mode, switched by tcpm through
+			 * tcpci_mt6360 (vbus-supply). Stock (boost_manager.c
+			 * usb_otg_set_vbus): 5.05 V as LK leaves it, OTG
+			 * overcurrent 1.5 A -> 1.8 A step (mt6360_charger delta).
+			 */
+			mt6360_otg_vbus: usb-otg-vbus-regulator {
 				regulator-name = "mt6360-otg-vbus";
 				regulator-min-microvolt = <4425000>;
 				regulator-max-microvolt = <5825000>;
+				regulator-min-microamp = <500000>;
+				regulator-max-microamp = <1800000>;
 			};
 		};
 
 		/*
 		 * TCPC (2026-12-16, tested by runtime overlay): PD_IRQB = GPIO25
 		 * (stock dtbo tcpc_pd EINT 25), level low. Right-hand port = the
-		 * USB gadget port: sink only and data role device until host mode
-		 * and OTG are brought up. Stock sink PDO 5 V / 2 A (pd-data
-		 * 0x190c8). self-powered: battery, so tcpm's port reset opens CC
-		 * and the source re-attaches (without it the port stays
-		 * unattached). tcpci_mt6360 delta writes the alert mask.
+		 * USB gadget port. Dual role (2026-12-17): try sink, so a
+		 * charger or PC still makes us sink + device; a USB device (Rd)
+		 * makes us source + host with 5 V from the charger's OTG boost
+		 * (vbus-supply; tcpci_mt6360 delta). Stock sink PDO 5 V / 2 A
+		 * (pd-data 0x190c8), source 5 V / 1.5 A (stock boost limit).
+		 * self-powered: battery, so tcpm's port reset opens CC and the
+		 * source re-attaches (without it the port stays unattached).
+		 * tcpci_mt6360 delta writes the alert mask. Role by the graph to
+		 * astro-fusb301a, which arbitrates the one SSUSB role between the
+		 * two ports.
 		 */
 		mt6360_tcpc: tcpc {
 			compatible = "mediatek,mt6360-tcpc";
@@ -1227,15 +1240,30 @@
 			interrupt-names = "PD_IRQB";
 			pinctrl-names = "default";
 			pinctrl-0 = <&mt6360_tcpc_pins>;
+			vbus-supply = <&mt6360_otg_vbus>;
 
 			connector {
 				compatible = "usb-c-connector";
 				label = "USB-C";
-				data-role = "device";
-				power-role = "sink";
+				data-role = "dual";
+				power-role = "dual";
+				try-power-role = "sink";
 				self-powered;
-				sink-pdos = <PDO_FIXED(5000, 2000, PDO_FIXED_USB_COMM)>;
+				source-pdos = <PDO_FIXED(5000, 1500, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE)>;
+				sink-pdos = <PDO_FIXED(5000, 2000, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE)>;
 				op-sink-microwatt = <10000000>;
+
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					port@0 {
+						reg = <0>;
+						typec_con_hs: endpoint {
+							remote-endpoint = <&usb_arb_right>;
+						};
+					};
+				};
 			};
 		};
 
@@ -1341,6 +1369,13 @@
 		/* usbl_chg_en: left VBUS to the internal VBUS rail when low */
 		charge-gpios = <&pio 34 GPIO_ACTIVE_LOW>;
 		usb-role-switch = <&ssusb>;
+
+		/* role requests of the right port's TCPM (arbiter, see driver) */
+		port {
+			usb_arb_right: endpoint {
+				remote-endpoint = <&typec_con_hs>;
+			};
+		};
 	};
 };
 

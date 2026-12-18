@@ -642,6 +642,18 @@ static const struct regulator_ops mt6360_chg_otg_ops = {
 	.is_enabled = regulator_is_enabled_regmap,
 	.set_voltage_sel = regulator_set_voltage_sel_regmap,
 	.get_voltage_sel = regulator_get_voltage_sel_regmap,
+	.set_current_limit = regulator_set_current_limit_regmap,
+	.get_current_limit = regulator_get_current_limit_regmap,
+};
+
+/*
+ * OTG overcurrent thresholds, CHG_CTRL10 bits 2:0 (vendor mt6360_pmu_chg.c
+ * otg_oc_table / MT6360_MASK_OTG_OC). Stock asks for 1.5 A, which selects
+ * 1.8 A; the DT constraint (regulator-max-microamp) picks it here, applied
+ * when the regulator registers, after mt6360_chg_init_setting()'s 3 A.
+ */
+static const unsigned int mt6360_otg_oc_table[] = {
+	500000, 700000, 1100000, 1300000, 1800000, 2100000, 2400000, 3000000,
 };
 
 static const struct regulator_desc mt6360_otg_rdesc = {
@@ -657,6 +669,10 @@ static const struct regulator_desc mt6360_otg_rdesc = {
 	.vsel_mask = MT6360_VOBST_MASK,
 	.enable_reg = MT6360_PMU_CHG_CTRL1,
 	.enable_mask = MT6360_OPA_MODE_MASK,
+	.curr_table = mt6360_otg_oc_table,
+	.n_current_limits = ARRAY_SIZE(mt6360_otg_oc_table),
+	.csel_reg = MT6360_PMU_CHG_CTRL10,
+	.csel_mask = GENMASK(2, 0),
 };
 
 static irqreturn_t mt6360_pmu_attach_i_handler(int irq, void *data)

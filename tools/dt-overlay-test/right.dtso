@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Runtime test overlay (2026-12-17): right USB-C port dual role on a
+ * boot-ur1 kernel. Changes the existing MT6360 tcpc connector to
+ * dual/dual (try sink) with a 5 V / 1.5 A source PDO and links it by the
+ * graph to the role arbiter in astro-fusb301a (test build "astro-fusb301a-t":
+ * unbind the built-in one first). The live DT has no label on the OTG
+ * regulator, so the test build of tcpci_mt6360 (build.sh, driver
+ * "mt6360-tcpc-t") gets it by name ("mt6360-otg-vbus") instead of
+ * vbus-supply. Unbind the built-in mt6360-tcpc before loading it.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/usb/pd.h>
+
+&{/soc/i2c@11e00000/pmic@34/tcpc/connector} {
+	data-role = "dual";
+	power-role = "dual";
+	try-power-role = "sink";
+	source-pdos = <PDO_FIXED(5000, 1500, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE)>;
+	sink-pdos = <PDO_FIXED(5000, 2000, PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE)>;
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			typec_con_hs: endpoint {
+				remote-endpoint = <&usb_arb_right>;
+			};
+		};
+	};
+};
+
+&{/soc/i2c@11f01000/usb-c@25} {
+	port {
+		usb_arb_right: endpoint {
+			remote-endpoint = <&typec_con_hs>;
+		};
+	};
+};

@@ -30,7 +30,13 @@
  * charge-gpios (GPIO34) off unless a source (charger) is attached on the
  * left and the port is not the host; a sink on the left (a USB device) ->
  * vbus-gpios (GPIO126) on, role host, then data left; detach -> data
- * right, previous role, VBUS off. HDMI adapters are not told apart.
+ * right, the right port's role, VBUS off. HDMI adapters are not told apart.
+ *
+ * Both ports share the SSUSB role, so this driver is the board's USB role
+ * arbiter (2026-12-17): it registers a role switch for the right port's
+ * TCPM (the MT6360 connector's graph points here) and forwards to SSUSB
+ * (usb-role-switch). A device on the left takes the controller and the data
+ * lines; the right port's last requested role is applied when it leaves.
  */
 
 #include <linux/delay.h>
@@ -68,8 +74,9 @@ struct astro_fusb {
 	struct gpio_descs *mux;		/* GPIO13, GPIO127: high = left port */
 	struct gpio_descs *vbus;	/* GPIO126: left 5 V on */
 	struct gpio_desc *charge;	/* GPIO34 (active low): left VBUS to the charger */
-	struct usb_role_switch *role_sw;
-	enum usb_role prev_role;
+	struct usb_role_switch *role_sw;	/* SSUSB */
+	struct usb_role_switch *arb_sw;		/* ours, for the right port */
+	enum usb_role right_role;		/* last role TCPM asked for */
 	bool left_host;
 	bool source_seen;
 };
@@ -113,7 +120,6 @@ static void astro_fusb_left_attach(struct astro_fusb *fusb)
 
 	if (!sw)
 		return;
-	fusb->prev_role = usb_role_switch_get_role(sw);
 	fusb->left_host = true;
 	/*
 	 * Power, host role, then data: mtu3 changes role from a work item;
@@ -132,10 +138,41 @@ static void astro_fusb_left_detach(struct astro_fusb *fusb)
 {
 	fusb->left_host = false;
 	astro_fusb_set_all(fusb->mux, 0);
-	usb_role_switch_set_role(fusb->role_sw, fusb->prev_role);
+	usb_role_switch_set_role(fusb->role_sw, fusb->right_role);
 	astro_fusb_set_all(fusb->vbus, 0);
 	dev_info(fusb->dev, "left port: detached, role %s\n",
-		 usb_role_string(fusb->prev_role));
+		 usb_role_string(fusb->right_role));
+}
+
+/* Right port (TCPM) role request: applied unless the left port is host. */
+static int astro_fusb_arb_set(struct usb_role_switch *arb, enum usb_role role)
+{
+	struct astro_fusb *fusb = usb_role_switch_get_drvdata(arb);
+	struct usb_role_switch *sw;
+	int ret = 0;
+
+	mutex_lock(&fusb->lock);
+	fusb->right_role = role;
+	sw = astro_fusb_role_sw(fusb);
+	if (!sw)
+		ret = -EPROBE_DEFER;
+	else if (!fusb->left_host)
+		ret = usb_role_switch_set_role(sw, role);
+	mutex_unlock(&fusb->lock);
+	dev_dbg(fusb->dev, "right port: role %s%s\n", usb_role_string(role),
+		fusb->left_host ? " (left port is host, deferred)" : "");
+	return ret;
+}
+
+static enum usb_role astro_fusb_arb_get(struct usb_role_switch *arb)
+{
+	struct astro_fusb *fusb = usb_role_switch_get_drvdata(arb);
+	enum usb_role role;
+
+	mutex_lock(&fusb->lock);
+	role = fusb->left_host ? USB_ROLE_HOST : fusb->right_role;
+	mutex_unlock(&fusb->lock);
+	return role;
 }
 
 static void astro_fusb_update(struct astro_fusb *fusb)
@@ -218,6 +255,7 @@ static int astro_fusb_init_chip(struct astro_fusb *fusb)
 static int astro_fusb_probe(struct i2c_client *client)
 {
 	struct device *dev = &client->dev;
+	struct usb_role_switch_desc arb_desc = { };
 	struct astro_fusb *fusb;
 	int ret;
 
@@ -241,16 +279,30 @@ static int astro_fusb_probe(struct i2c_client *client)
 	if (IS_ERR(fusb->charge))
 		return dev_err_probe(dev, PTR_ERR(fusb->charge), "charge gpio\n");
 
+	/*
+	 * The right port's role path must not depend on the left port's chip:
+	 * register the arbiter first; without the chip only the poll is off.
+	 */
+	arb_desc.fwnode = dev_fwnode(dev);
+	arb_desc.set = astro_fusb_arb_set;
+	arb_desc.get = astro_fusb_arb_get;
+	arb_desc.driver_data = fusb;
+	fusb->arb_sw = usb_role_switch_register(dev, &arb_desc);
+	if (IS_ERR(fusb->arb_sw))
+		return dev_err_probe(dev, PTR_ERR(fusb->arb_sw), "role switch\n");
+
 	ret = astro_fusb_init_chip(fusb);
-	if (ret)
-		return dev_err_probe(dev, ret, "FUSB301A init\n");
+	if (ret) {
+		dev_err(dev, "FUSB301A init failed (%d): left port off\n", ret);
+		return 0;
+	}
 
 	if (client->irq > 0) {
 		ret = devm_request_threaded_irq(dev, client->irq, NULL,
 						astro_fusb_irq, IRQF_ONESHOT,
 						dev_name(dev), fusb);
 		if (ret)
-			return dev_err_probe(dev, ret, "irq\n");
+			dev_warn(dev, "irq %d: %d, polling only\n", client->irq, ret);
 	}
 
 	queue_delayed_work(system_freezable_wq, &fusb->poll,
@@ -262,6 +314,7 @@ static void astro_fusb_remove(struct i2c_client *client)
 {
 	struct astro_fusb *fusb = i2c_get_clientdata(client);
 
+	usb_role_switch_unregister(fusb->arb_sw);
 	cancel_delayed_work_sync(&fusb->poll);
 	mutex_lock(&fusb->lock);
 	if (fusb->left_host)

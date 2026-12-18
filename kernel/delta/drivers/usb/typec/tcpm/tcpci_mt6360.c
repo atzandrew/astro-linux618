@@ -11,6 +11,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
+#include <linux/regulator/consumer.h>
 #include <linux/usb/tcpci.h>
 #include <linux/usb/tcpm.h>
 
@@ -40,6 +41,7 @@ struct mt6360_tcpc_info {
 	struct tcpci_data tdata;
 	struct tcpci *tcpci;
 	struct device *dev;
+	struct regulator *vbus;
 	int irq;
 };
 
@@ -129,6 +131,31 @@ static int mt6360_tcpc_init(struct tcpci *tcpci, struct tcpci_data *tdata)
 	return regmap_write(regmap, MT6360_REG_MODECTRL2, 0x7A);
 }
 
+/*
+ * Source VBUS from the "vbus" supply (the MT6360 charger's OTG boost), as
+ * tcpci_mt6370 does: this TCPC has no VBUS switch of its own, the
+ * SRC_VBUS_DEFAULT command alone puts nothing on the port.
+ */
+static int mt6360_tcpc_set_vbus(struct tcpci *tcpci, struct tcpci_data *tdata,
+				bool source, bool sink)
+{
+	struct mt6360_tcpc_info *mti = container_of(tdata, struct mt6360_tcpc_info,
+						    tdata);
+	int ret;
+
+	ret = regulator_is_enabled(mti->vbus);
+	if (ret < 0)
+		return ret;
+
+	if (ret && !source)
+		return regulator_disable(mti->vbus);
+
+	if (!ret && source)
+		return regulator_enable(mti->vbus);
+
+	return 0;
+}
+
 static irqreturn_t mt6360_irq(int irq, void *dev_id)
 {
 	struct mt6360_tcpc_info *mti = dev_id;
@@ -158,6 +185,16 @@ static int mt6360_tcpc_probe(struct platform_device *pdev)
 		return mti->irq;
 
 	mti->tdata.init = mt6360_tcpc_init;
+
+	mti->vbus = devm_regulator_get_optional(&pdev->dev, "vbus");
+	if (IS_ERR(mti->vbus)) {
+		if (PTR_ERR(mti->vbus) != -ENODEV)
+			return dev_err_probe(&pdev->dev, PTR_ERR(mti->vbus),
+					     "vbus supply\n");
+	} else {
+		mti->tdata.set_vbus = mt6360_tcpc_set_vbus;
+	}
+
 	mti->tcpci = tcpci_register_port(&pdev->dev, &mti->tdata);
 	if (IS_ERR(mti->tcpci)) {
 		dev_err(&pdev->dev, "Failed to register tcpci port\n");
@@ -177,13 +214,14 @@ static int mt6360_tcpc_probe(struct platform_device *pdev)
 	 * writes it after requesting its IRQ, this glue never did, so the mask
 	 * stayed 0 from mt6360_tcpc_init() and PD_IRQB never asserted (Astro,
 	 * 2026-12-16: port stuck in SNK_UNATTACHED with CC alerts pending).
-	 * Same bits as tcpci_init() for this chip (no VBUS control, no
-	 * vSafe0V).
+	 * Same bits as tcpci_init() (tcpci always sets controls_vbus, so
+	 * POWER_STATUS too: VBUS present/gone for source and sink roles).
 	 */
 	ret = mt6360_tcpc_write16(mti->tdata.regmap, TCPC_ALERT_MASK,
 				  TCPC_ALERT_TX_SUCCESS | TCPC_ALERT_TX_FAILED |
 				  TCPC_ALERT_TX_DISCARDED | TCPC_ALERT_RX_STATUS |
-				  TCPC_ALERT_RX_HARD_RST | TCPC_ALERT_CC_STATUS);
+				  TCPC_ALERT_RX_HARD_RST | TCPC_ALERT_CC_STATUS |
+				  TCPC_ALERT_POWER_STATUS);
 	if (ret) {
 		dev_err(mti->dev, "Failed to write alert mask\n");
 		devm_free_irq(mti->dev, mti->irq, mti);

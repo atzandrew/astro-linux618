@@ -50,8 +50,11 @@ Type-C, CV 4.40 V, RTC (1968 year base, hctosys at boot), left USB-C host
 (astro-fusb301a + mtu3 host-role deltas + xHCI child; a USB stick
 enumerates, unplug returns to device role). One SSUSB controller: left-port
 host drops the USB network to LivingWall (use Wi-Fi). Lock screen Restart/
-Shut Down = dpkg-divert on the device (not in gemini-debian yet). Next:
-right-port host (MT6360 OTG boost via TCPM source role). Runtime DT overlays
+Shut Down = dpkg-divert on the device (not in gemini-debian yet). In progress
+(code committed, not in an image): right-port host (TCPM dual role, MT6360 OTG
+boost via tcpci_mt6360 vbus-supply, astro-fusb301a as role arbiter); next: the
+live test with a device and then LivingWall on the right port (session log
+2026-12-17), then build ur2. Runtime DT overlays
 for no-flash tests: tools/dt-overlay-test. Wi-Fi connects only after a Plasma login (KWallet PSK).
 
 - **Driver policy (user, 2026-11-25):** mainline drivers and bindings,

@@ -53,7 +53,7 @@ and needs a written pre-flash check (no escape re-tests: AGENTS.md rule 5).
 | ✅ | Battery level | MT6359P AUXADC VBAT/IBAT + BAT_TEMP NTC (bat3b: generic-adc-battery + adc-battery-helper, stock OCV tables) | yes + deltas (`docs/pmic-plan.md` step 3) | coulomb-counter FG driver later (new); 5–20 % band coarse | 5 |
 | 🔶 | Type-C / PD | MT6360 TCPC `@4e` (i2c5), INT GPIO25 | fix (`tcpci_mt6360` never wrote the alert mask; connector `self-powered`) | sink + data device only (boot-tc1 2026-12-16); PD charger not tried yet; DRP/host mode with the USB host work | 5 |
 | 🔶 | Second USB-C port | FUSB301A `@25` (i2c6), mux GPIO13+127, left 5 V GPIO126, left VBUS to charger rail GPIO34 (low) | new (`astro-fusb301a`, after cosmo-fusb301a) | boot-ur1 (2026-12-17): USB stick enumerates as host, unplug -> device role; charger/hub passthrough on this port untested; HDMI not handled | 7 |
-| 🔶 | USB host mode | SSUSB xHCI as mtu3 child | fix (mtu3 host-role deltas from the Cosmo) | left port works (boot-ur1, 2026-12-17); one controller, so host on the left drops the gadget; right-port host (MT6360 OTG boost) not done | 7 |
+| 🔶 | USB host mode | SSUSB xHCI as mtu3 child | fix (mtu3 host-role deltas from the Cosmo) | left port works (boot-ur1, 2026-12-17); one controller, so host on the left drops the gadget; right-port host coded (TCPM dual role, OTG boost, astro-fusb301a arbiter), live test incomplete, not in an image | 7 |
 | ⬜ | Wireless charging | Aeon enable GPIO | check | | later |
 
 ## Display and input
